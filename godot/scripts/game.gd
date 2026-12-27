@@ -7,7 +7,7 @@ const ZP := [[90.0, 100.0, 450.0], [60.0, 70.0, 200.0], [45.0, 50.0, 80.0], [35.
 const R0 := 950.0
 const FLY := 430.0
 const VP := 68.0
-const LN := {"ammo": "תחמושת", "med": "ערכת ריפוי", "plate": "פלטת שריון", "nade": "רימון"}
+const LN := {"ammo": "תחמושת", "med": "ערכת ריפוי", "plate": "פלטת שריון", "nade": "רימון רסס", "smoke": "רימון עשן", "flash": "רימון הלם", "scan": "סורק"}
 const RS := 110.0
 
 class Loot:
@@ -27,6 +27,13 @@ var vm := ViewModel.new()
 var sfx := Sfx.new()
 var fx := Fx.new()
 var P := Player.new()
+var gear := Gear.new()
+var squad := 0            # friends beside the player in this match
+var sight := 1.0          # how far everybody sees: less at night and in rain
+var aid_at: Person        # a wounded friend within reach
+var spec: Person          # whom the picture follows after the player is out
+var sq_t := 0.0
+var downs := 0
 var hud: Hud
 var menu: Menu
 var state := "load"
@@ -88,7 +95,7 @@ const EYE := Vector3(345, 0, 258)
 func _ready() -> void:
 	Config.load_it(); process_mode = Node.PROCESS_MODE_ALWAYS
 	if Config.full and not auto_run: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
-	hud = Hud.new(); hud.G = self; menu = Menu.new(); menu.G = self; add_child(W); cam.near = .06; cam.far = 7000; add_child(cam); cam.add_child(vm); cam.make_current(); vm.visible = false
+	gear.G = self; hud = Hud.new(); hud.G = self; menu = Menu.new(); menu.G = self; add_child(W); cam.near = .06; cam.far = 7000; add_child(cam); cam.add_child(vm); cam.make_current(); vm.visible = false
 	var cl := CanvasLayer.new(); add_child(cl); hud.setup(cl); menu.setup(cl); state = "load"; W.progress.connect(func(s, p): menu.loading(s, p))
 	sfx.vol = Config.vol; add_child(sfx); add_child(fx); diff = Config.DIFF[Config.diff][1]
 	await get_tree().process_frame
@@ -166,7 +173,7 @@ func add_loot(kind: String, p: Vector3, o := {}) -> Loot:
 	var l := Loot.new(); l.kind = kind; l.pos = p; l.g = Node3D.new(); l.gun = o.get("gun", {}); l.fresh = o.get("fresh", false); l.spot = o.get("spot", -1); l.yaw = o.get("yaw", randf() * 6); l.floor_y = o.get("floor", p.y)
 	var m := MeshInstance3D.new(); l.g.add_child(m)
 	if kind == "gun": m.mesh = Guns.mesh(l.gun.k, "body"); var n := MeshInstance3D.new(); n.mesh = Guns.mesh(l.gun.k, "mag"); m.add_child(n); m.rotation = Vector3(0, randf() * 6, PI / 2 * .94); m.position.y = .06; m.scale = Vector3.ONE * 1.15
-	else: m.mesh = load("res://models/p_%s.res" % kind); m.rotation.y = l.yaw
+	else: m.mesh = Gear.mesh(kind); m.rotation.y = l.yaw
 	if kind == "supply": var c := MeshInstance3D.new(); c.mesh = load("res://models/chute.res"); c.position.y = 3.4; c.name = "chute"; l.g.add_child(c)
 	if kind in ["gun", "chest", "bench", "ride"]:
 		var r: int = l.gun.rar if kind == "gun" else {"chest": 4, "bench": 2, "ride": 1}[kind]
@@ -201,9 +208,9 @@ func layout(i: int) -> void:
 	elif u < .27: a.call("chest")
 	elif u < .72:
 		a.call("gun", {gun = Guns.make(pick_kind(r.randf()), pick_rare(r.randf())), fresh = true}); a.call("ammo", {}, .85, r.randf() * 6)
-		if r.randf() < .4: a.call(["med", "plate", "nade"][r.randi() % 3], {}, .95, r.randf() * 6)
+		if r.randf() < .4: a.call(["med", "plate", "nade", "smoke", "flash", "scan"][r.randi() % 6], {}, .95, r.randf() * 6)
 	else:
-		a.call(["med", "plate", "plate", "nade"][r.randi() % 4])
+		a.call(["med", "plate", "plate", "nade", "smoke", "flash", "scan"][r.randi() % 7])
 		if r.randf() < .5: a.call("ammo", {}, .8, r.randf() * 6)
 	spot_n[i] = spot_left[i].size()
 
@@ -282,7 +289,7 @@ func open_chest(l: Loot) -> void:
 		var a := atan2(P.pos.z - c.z, P.pos.x - c.x) + (i - 1) * .7; var x := c.x + cos(a) * .8; var z := c.z + sin(a) * .8
 		if not W.open_at(x, z, .3): x = c.x; z = c.z
 		add_loot(k, Vector3(x, W.ph.ground(x, z, c.y + .3, .6), z), o)
-	put.call("gun", 1, {gun = Guns.make(["rifle", "lmg", "sniper", "dmr"][randi() % 4] if sup else pick_kind(randf()), 3 + randi() % 2 if sup else pick_rare(randf(), 1)), fresh = true}); put.call("ammo", 0); put.call("plate" if sup or randf() < .6 else "med", 2)
+	put.call("gun", 1, {gun = Guns.make(["rifle", "lmg", "sniper", "dmr"][randi() % 4] if sup else pick_kind(randf()), 3 + randi() % 2 if sup else pick_rare(randf(), 1)), fresh = true}); put.call("ammo", 0); put.call("plate" if sup or randf() < .6 else "med", 2); put.call(["smoke", "flash", "scan", "nade"][randi() % 4], 4)
 	if sup: put.call("med", 3); put.call("plate", -1)
 
 func drop_supply() -> void:
@@ -310,10 +317,10 @@ func clear() -> void:
 	if not P.ride.is_empty(): P.ride.l.g.queue_free(); P.ride = {}
 	sfx.ride(-1); seed_ = randi() % 1000000; supply = null; mark_at = null; near_gun = null
 	for n in nades: n.m.queue_free()
-	nades.clear(); later.clear(); t = 0; over = false; dmg = 0; grace = 1e9; hood = ""; feed.clear(); shop(false); show_map(false)
+	nades.clear(); gear.clear(); spec = null; aid_at = null; downs = 0; later.clear(); t = 0; over = false; dmg = 0; grace = 1e9; hood = ""; feed.clear(); shop(false); show_map(false)
 
 func reset() -> void:
-	var p := P.pos; P = Player.new(); P.pos = p; P.armor = 50; P.mode = "plane"; P.plates = 1; P.meds = 1; P.nades = 1; P.money = 300; P.slots = [Guns.make("pistol"), null, null]; P.res = {"קל": 60, "רובה": 0, "כבד": 0, "רימונים": 0}; vm.arm(P.slot()); cam.rotation = Vector3.ZERO
+	var p := P.pos; P = Player.new(); P.pos = p; P.armor = 50; P.mode = "plane"; P.plates = 1; P.meds = 1; P.nades = 1; P.smokes = 1; P.flashes = 1; P.team = 1 if squad else 0; P.money = 300; P.slots = [Guns.make("pistol"), null, null]; P.res = {"קל": 60, "רובה": 0, "כבד": 0, "רימונים": 0}; vm.arm(P.slot()); cam.rotation = Vector3.ZERO
 
 func play() -> void: state = "play"; menu.close(); hud.root.visible = true; lock()
 func choose(i: int) -> void: Config.gun = Guns.KINDS[i]; Config.save(); sfx.play("tick"); menu.chosen()
@@ -322,11 +329,16 @@ func cover(x: float, z: float) -> float:
 	for i in 40: var a := i * 2.4; var r := R0 * sqrt((i + .5) / 40); n += 1 if W.hood_at(x + cos(a) * r, z + sin(a) * r) > 0 else 0
 	return n / 40.0
 func lobby() -> void:
-	clear(); reset(); var c: Array = W.D.centers.pick_random()
+	squad = Config.squad; clear(); reset(); var c: Array = W.D.centers.pick_random()
 	while cover(c[0], c[1]) < .78: c = W.D.centers.pick_random()
 	var n := W.nodes[W.nearest(c[0], c[1])]; zone.merge({x = n.x, z = n.z, r = R0, i = 0, tick = 0.0}, true); next_zone(); drops = W.within(zone.x, zone.z, R0 * .92)
 	var a := randf() * TAU; var o := (randf() - .5) * 500; pl = {d = Vector3(cos(a), 0, sin(a)), x = n.x - sin(a) * o, z = n.z + cos(a) * o, t = 0.0}; wait = 20; state = "lobby"; hud.root.visible = false; menu.lobby(); free_mouse()
-func add_bot() -> void: var i := bots.size(); var b := Bot.new(self, i); var n := W.nodes[drops[randi() % drops.size()]]; b.drop(n.x, n.z, n.y + 230 + i * 15 + randf() * 160); bots.append(b)
+func add_bot() -> void:
+	var i := bots.size(); var b := Bot.new(self, i); bots.append(b); var m := i % (squad + 1)
+	if i >= NB - squad: b.team = 1; b.lead = P; b.idx = i - NB + squad; b.mode = "plane"; b.pos = P.pos; b.s.visible = false; b.meds = 2; b.smokes = 1; b.armor = 50; b.skill = maxf(b.skill, 1.0); return
+	if squad: b.team = 2 + i / (squad + 1)
+	if m: b.lead = bots[i - m]; b.idx = m; b.drop(b.lead.pos.x + cos(m * 2.1) * 7, b.lead.pos.z + sin(m * 2.1) * 7, b.lead.pos.y + m * 4)
+	else: var n := W.nodes[drops[randi() % drops.size()]]; b.drop(n.x, n.z, n.y + 230 + i * 15 + randf() * 160)
 func fly() -> void:
 	while bots.size() < NB: add_bot()
 	all = [P]; all.append_array(bots); left = all.size(); t = 0; zone.left = ZP[0][0] + 40; P.yaw = atan2(-pl.d.x, -pl.d.z); P.pitch = -.5; plane.visible = true; play(); big("בחרו איפה לקפוץ")
@@ -336,11 +348,14 @@ func company() -> void:
 	var l := []
 	for i in W.within(P.pos.x, P.pos.z, 260): if Vector2(W.nodes[i].x - P.pos.x, W.nodes[i].z - P.pos.z).length() > 60: l.append(i)
 	if l.is_empty(): return
-	var up := bots.filter(func(b): return b.alive and b.mode == "drop") + bots.filter(func(b): return b.alive and b.mode != "drop"); var n := 0
+	var ld := bots.filter(func(b): return b.alive and b.lead == null and not b.friend(P)); var up := ld.filter(func(b): return b.mode == "drop") + ld.filter(func(b): return b.mode != "drop"); var n := 0
 	for b: Bot in up:
 		if n >= 9: break
 		if b.pos.distance_to(P.pos) < 330: continue
-		var g := W.nodes[l.pick_random()]; b.drop(g.x, g.z, g.y + 75 + n * 14); b.path = PackedVector3Array(); b.pi_ = 0; b.tgt = null; b.zone = -1; n += 1
+		var g := W.nodes[l.pick_random()]
+		for o: Bot in bots:
+			if o != b and (o.lead != b or not o.alive): continue
+			o.drop(g.x + cos(o.idx * 2.1) * 6 * signi(o.idx), g.z + sin(o.idx * 2.1) * 6 * signi(o.idx), g.y + 75 + n * 14); o.path = PackedVector3Array(); o.pi_ = 0; o.tgt = null; o.zone = -1; n += 1
 
 func landed() -> void:
 	var spot := func(d: float, k: float) -> Vector3:
@@ -399,7 +414,13 @@ func press(c: int) -> void:
 		elif shop_on: shop(false)
 		else: pause()
 		return
-	if not P.alive: return
+	if not P.alive:
+		if c == KEY_SPACE and spec and not over: finish(false, P.by)
+		return
+	if P.down:
+		if c == KEY_Z: mark()
+		if c == KEY_X: kill(P, P.downer, false, false)
+		return
 	if tour:
 		if c == KEY_E: go_to(stop_i + 1)
 		if c == KEY_Q: go_to(stop_i - 1)
@@ -416,12 +437,17 @@ func press(c: int) -> void:
 	if tour: return
 	if shop_on:
 		if c >= KEY_1 and c <= KEY_9: buy(c - KEY_1); return
+		if c in [KEY_0, KEY_MINUS, KEY_EQUAL]: buy([KEY_0, KEY_MINUS, KEY_EQUAL].find(c) + 9); return
 		if c in [KEY_E, KEY_F]: shop(false); return
 	match c:
 		KEY_1, KEY_2, KEY_3: swap(c - KEY_1)
 		KEY_R: reload()
 		KEY_E, KEY_F: pick()
 		KEY_G: nade()
+		KEY_B: next_throw()
+		KEY_V: stab()
+		KEY_Q: scan()
+		KEY_J: order()
 		KEY_H, KEY_4: use("meds")
 		KEY_T, KEY_5: use("plates")
 		KEY_Z: mark()
@@ -456,6 +482,7 @@ func near() -> Loot:
 		if d < m and absf(l.pos.y - P.pos.y) < 1.6 and W.halls.hall_y(l.pos) == W.halls.hall_y(P.pos): m = d; b = l      # not through a wall
 	return b
 func pick() -> void:
+	if aid_at: return
 	if not P.ride.is_empty(): dismount(); return
 	var l := near()
 	if l == null or P.mode != "": return
@@ -477,7 +504,9 @@ func shop(v: bool) -> void:
 func make_offers() -> void:
 	var s := P.slot(); var g: Dictionary = Guns.GUNS[s.k]; offers = [["שדרוג ל%s, נזק +8%%" % Guns.RARE[s.rar + 1].n if s.rar < 4 else "הנשק בשיא", 300 * (1 + s.rar), s.rar < 4, func(): s.rar += 1; vm.arm(s)]]
 	for e in Guns.EXTRAS: var ok: bool = Guns.fits(s.k, e); offers.append([Guns.EXTRAS[e].n + (", מותקן" if s.x.has(e) else "" if ok else ", לא מתאים"), 250, ok and not s.x.has(e), func(): s.x[e] = true; vm.arm(s)])
-	offers.append_array([["תחמושת", 100, true, func(): P.res[g.ammo] += 5 if s.k == "launcher" else g.mag * 2], ["פלטת שריון", 200, P.plates < 5, func(): P.plates += 1], ["ערכת ריפוי", 100, P.meds < 5, func(): P.meds += 1], ["רימון", 150, P.nades < 5, func(): P.nades += 1]])
+	offers.append_array([["תחמושת", 100, true, func(): P.res[g.ammo] += 5 if s.k == "launcher" else g.mag * 2], ["פלטת שריון", 200, P.plates < 5, func(): P.plates += 1], ["ערכת ריפוי", 100, P.meds < 5, func(): P.meds += 1], ["רימון רסס", 150, P.nades < 5, func(): P.nades += 1], ["סורק", 250, P.scans < 5, func(): P.scans += 1], ["רימון עשן והלם", 150, P.smokes < 5 or P.flashes < 5, func(): P.smokes = mini(5, P.smokes + 1); P.flashes = mini(5, P.flashes + 1)]])
+	var gone := bots.filter(func(b): return not b.alive and b.friend(P))
+	if gone: offers.append(["החזרת %s למשחק" % gone[0].name, 800, true, func(): bring_back(gone[0])])
 func buy(i: int) -> void:
 	if i >= offers.size(): return
 	var o: Array = offers[i]
@@ -486,19 +515,48 @@ func buy(i: int) -> void:
 
 # ---------- grenades and shells
 var nades := []
-func toss(v: float, up: float, dm: float, life: float, shell: bool) -> void:
-	var m := MeshInstance3D.new(); m.mesh = load("res://models/p_nade.res"); add_child(m); var d := -cam.global_basis.z; nades.append({m = m, p = P.eye() + d * (.9 if shell else .4), v = d * v + Vector3(0, up, 0) + (Vector3.ZERO if shell else P.vel * .6), t = life, by = P, d = dm, shell = shell})
+func lob(k: String, p: Vector3, v: Vector3, life: float, by: Person, dm := 155.0, shell := false) -> void:
+	var m := MeshInstance3D.new(); m.mesh = Gear.mesh(k); add_child(m); nades.append({m = m, p = p, v = v, t = life, by = by, d = dm, shell = shell, k = k})
 func nade() -> void:
-	if P.nades <= 0 or P.mode != "" or not P.ride.is_empty(): return
-	P.nades -= 1; toss(17, 3.5, 155, 2.6, false); sfx.play("throw")
+	var b: String = Gear.BAG[P.thr]
+	if P.get(b) <= 0: next_throw(); b = Gear.BAG[P.thr]
+	if P.get(b) <= 0 or P.mode != "" or not P.ride.is_empty() or P.cut_ > 0: return
+	var d := -cam.global_basis.z; P.set(b, P.get(b) - 1); lob(P.thr, P.eye() + d * .4, d * 17 + Vector3(0, 3.5, 0) + P.vel * .6, 2.6 if P.thr == "nade" else 1.7, P); sfx.play("throw")
+	if P.get(b) <= 0: next_throw(false)
+func next_throw(say := true) -> void:
+	for i in 3:
+		P.thr = Gear.THROW[(Gear.THROW.find(P.thr) + 1) % 3]
+		if P.get(Gear.BAG[P.thr]) > 0: if say: sfx.play("tick"); big(LN[P.thr], .8)
+		if P.get(Gear.BAG[P.thr]) > 0: return
+	P.thr = "nade"
+func scan() -> void:
+	if P.scans <= 0 or P.mode != "" or gear.scan > 1: return
+	P.scans -= 1; gear.scan = 14; sfx.play("ping", 2); big("סריקה", .9)
+func stab() -> void:
+	if P.cut_ > 0 or P.mode != "" or not P.ride.is_empty() or not P.climb.is_empty(): return
+	P.cut_ = .6; P.rl = 0; P.use = 0; vm.stab(); sfx.play("throw", -2, 1.5)
+	after(.14, func():
+		if not P.up() or state != "play": return
+		var e := cam.global_position; var d := -cam.global_basis.z; var b := {}
+		for q in [Vector3.ZERO, cam.global_basis.x * .22, cam.global_basis.x * -.22, Vector3(0, -.25, 0)]:
+			var v: Vector3 = (d + q).normalized(); var h := W.ray(e, v, 2.5); b = hit_bots(e, v, h.t if h else 2.5)
+			if b: break
+			if h and q == Vector3.ZERO: fx.impact(h.position, h.normal); sfx.play("tick", 4)
+		if b.is_empty(): return
+		var a: Bot = b.a; var n := 250.0 if Vector2(-sin(a.yaw), -cos(a.yaw)).dot(Vector2(d.x, d.z).normalized()) > .3 else 60.0; dmg += minf(n, a.hp + a.armor); damage(a, n, P); fx.blood(e + d * b.t); sfx.play("hit", 2, .8); P.hm_c = Color.WHITE if a.up() else Color("ff4a30"); P.hm_t = .28; hud.number(e + d * b.t, n, "" if a.up() else "k"))
 func explode(n: Dictionary) -> void:
+	if n.k != "nade":
+		if n.k == "smoke": gear.burst_smoke(n.p)
+		else: gear.burst_flash(n.p, n.by)
+		n.m.queue_free(); nades.erase(n); return
 	fx.boom(n.p); sfx.at("boom", n.p, 6, 500); P.shake += clampf(1.4 - P.pos.distance_to(n.p) / 22, 0, 1.2); var c: Vector3 = n.p + Vector3(0, .35, 0)
 	for a: Person in all.duplicate():
 		if not a.alive or a.mode != "": continue
 		var e := a.eye() - Vector3(0, .4, 0); var q := e.distance_to(c)
 		if q < 8.5 and W.los(c, e):
 			var d: float = n.d * pow(1 - q / 8.5, 1.1) + 8
-			if a != P and n.by == P: dmg += minf(d, a.hp + a.armor); hud.number(e, d)
+			if n.by is Bot: d *= .6 * diff if a == P else .45
+			if a != P and n.by == P and not P.friend(a): dmg += minf(d, a.hp + a.armor); hud.number(e, d)
 			damage(a, d, n.by)
 	n.m.queue_free(); nades.erase(n)
 func upd_nades(dt: float) -> void:
@@ -519,7 +577,7 @@ func upd_nades(dt: float) -> void:
 
 # ---------- damage
 func damage(a: Person, d: float, by: Person, gas_ := false, head := false) -> void:
-	if not a.alive or a.mode != "" or tour: return
+	if not a.alive or a.mode != "" or tour or (by and by != a and by.friend(a)): return
 	a.last_hit = t; a.by = by
 	if not gas_ and a.armor > 0: var s := minf(a.armor, d * .75); a.armor -= s; d -= s
 	a.hp -= d
@@ -528,11 +586,20 @@ func damage(a: Person, d: float, by: Person, gas_ := false, head := false) -> vo
 		if by and by != P: P.dir = atan2(-(by.pos.x - P.pos.x), -(by.pos.z - P.pos.z)); P.dir_t = 1.3
 	elif by and by != P and a.tgt == null: a.tgt = by; a.seen = t; a.react = .4
 	elif by == P and a.tgt != P and randf() < .6: a.tgt = P; a.seen = t; a.react = .35
-	if a.hp <= 0: kill(a, by, gas_, head)
+	if a is Bot and by and by != a and a.tgt == by and not a.vis: a.at_ = by.pos
+	if a.hp <= 0:
+		if not a.down and all.any(func(x): return x != a and x.up() and x.friend(a)): knock(a, by)
+		else: kill(a, by, gas_, head)
 
 func kill(a: Person, by: Person, gas_: bool, head: bool) -> void:
-	a.alive = false; a.hp = 0; var n := 0
-	for x: Person in all: if x.alive: n += 1
+	if by == null or a.down: by = a.downer if a.downer else by
+	a.alive = false; a.down = false; a.hp = 0; var n := 0; var foes := 0; var mine := false; var stand := false
+	for x: Person in all:
+		if not x.alive: continue
+		n += 1
+		if x.friend(P): mine = true
+		else: foes += 1
+		if x.up() and x.friend(a): stand = true
 	left = n
 	if by and by != a: by.kills += 1; if not by.is_p: by.hp = minf(100, by.hp + 35)
 	feed.push_front([wall + 7, "%s %s %s" % [by.name, "◎" if head else "✕", a.name] if by and by != a else "%s %s" % [a.name, "מחוץ לאזור" if gas_ else "✕"], by == P or a == P]); if feed.size() > 5: feed.pop_back()
@@ -543,12 +610,64 @@ func kill(a: Person, by: Person, gas_: bool, head: bool) -> void:
 			if randf() < .5: add_loot("plate", a.pos + Vector3(0, 0, .8))
 			if randf() < .25: add_loot("med", a.pos + Vector3(0, 0, -.8))
 		if by == P: sfx.play("kill"); money(200); big("%s בחוץ, +$200" % a.name, 1.3)
-	else: sfx.ride(-1); P.place = n + 1; finish(false, by)
-	if P.alive and n == 1: finish(true, null)
+	else: sfx.ride(-1); P.place = n + 1; if squad: big("הצוות ממשיך בלעדיך", 2.5)
+	if not stand:      # nobody is left to help the wounded of this team
+		for x: Person in all: if x.alive and x.down and x.friend(a): kill(x, x.downer, false, false); return
+	if over: return
+	if foes == 0 and mine: finish(true, null)
+	elif not mine: P.place = teams() + 1 if squad else n + 1; finish(false, P.by)
+func teams() -> int:
+	var o := {}
+	for x: Person in all: if x.alive: o[x.team if x.team else x] = true
+	return o.size()
+
+# ---------- friends: wounded, helped up, brought back
+func knock(a: Person, by: Person) -> void:
+	a.down = true; a.hp = 100; a.armor = 0; a.help = 0; a.downer = by; a.crouch = false; a.tgt = null; downs += 1
+	feed.push_front([wall + 7, "%s ↓ %s" % [by.name, a.name] if by and by != a else "%s נפצע" % a.name, by == P or a == P]); if feed.size() > 5: feed.pop_back()
+	if a == P: dismount(); zip_off(); P.climb = {}; P.use = 0; P.rl = 0; P.slide = 0; shop(false); M.l = false; big("נפצעת קשה", 2); sfx.play("hurt", 3)
+	elif a.friend(P): big("%s צריך עזרה" % a.name, 1.6); sfx.play("alarm", -10)
+	elif by == P: sfx.play("kill"); big("%s פצוע" % a.name, 1.1)
+func aid(o: Person, dt: float) -> void:
+	o.aid_t = t; o.help += dt / 4
+	if o.help < 1: return
+	o.down = false; o.help = 0; o.hp = 50; o.downer = null; sfx.at("heal", o.pos, 0, 40)
+	if o == P: big("חזרת לקרב", 1.5); vm.draw = 1; P.on = true
+	elif o.friend(P): big("%s חזר לקרב" % o.name, 1.2)
+func upd_squad(dt: float) -> void:
+	sq_t -= dt; var look := sq_t < 0
+	if look: sq_t = .6
+	for a: Person in all.duplicate():
+		if not a.alive or not a.down: continue
+		if t - a.aid_t > .25: a.help = maxf(0, a.help - dt * .4); a.hp -= dt * 2.6
+		if a.hp <= 0: kill(a, a.downer, false, false); continue
+		if not look: continue
+		var b: Bot = null; var m := 90.0
+		for x in bots:
+			if not x.up() or x.mode != "" or not x.friend(a) or (x.vis and x.tgt and x.pos.distance_to(x.tgt.pos) < 40 and x.pos.distance_to(a.pos) > 5): continue
+			var d := x.pos.distance_to(a.pos) + (30 if x.help_to and x.help_to != a and x.help_to.down else 0)
+			if d < m: m = d; b = x
+		for x in bots: if x.help_to == a and x != b: x.help_to = null
+		if b: b.help_to = a
+func bring_back(b: Bot) -> void: b.again(P.pos + Vector3(4, 90, 4)); b.lead = P; b.s.arm(b.k); left += 1; big("%s בדרך" % b.name, 1.6)
+## stay here, or come along
+func order() -> void:
+	var l := bots.filter(func(b): return b.alive and b.friend(P))
+	if l.is_empty(): return
+	var v: bool = not l[0].stay
+	for b in l: b.stay = v; b.path = PackedVector3Array(); b.pi_ = 0; b.fol = 0
+	big("הצוות מחכה כאן" if v else "הצוות אחריך", 1.2); sfx.play("tick")
+func friend_near(b: Person, p: Vector3, r: float) -> bool: return all.any(func(x): return x.alive and b.friend(x) and x.pos.distance_to(p) < r)
+func sees(a: Vector3, b: Vector3) -> bool: return W.los(a, b) and not gear.hidden(a, b)
+## one of a team has seen somebody: those beside it turn there too
+func shout(b: Bot, foe: Person) -> void:
+	if b.friend(P): foe.spot_t = t
+	for x in bots: if x != b and x.team == b.team and x.up() and x.mode == "" and x.tgt == null and not x.help_to and x.pos.distance_to(b.pos) < 45: x.tgt = foe; x.at_ = foe.pos; x.seen = t; x.react = .6; x.vis = false
+func zip_off() -> void: pass
 
 func finish(w: bool, by: Person) -> void:
 	if over: return
-	over = true; win = w; shop(false); show_map(false); end_info = {t = t, by = by.name if by and by != P else ""}
+	over = true; win = w; shop(false); show_map(false); end_info = {t = t, by = by.name if by and by != P else ""}; if w: P.place = 1
 	if w: big("ניצחון", 3.2); sfx.play("win")
 	after(3.2 if w else 2.2, func():
 		if not over or not state in ["play", "pause"]: return
@@ -558,7 +677,7 @@ func finish(w: bool, by: Person) -> void:
 func hit_bots(o: Vector3, d: Vector3, mx: float) -> Dictionary:
 	var b := {}; var m := mx
 	for a in bots:
-		if not a.alive: continue
+		if not a.alive or P.friend(a) or a.mode == "car": continue
 		var c := a.pos + Vector3(0, .9, 0) - o; var u := c.dot(d)
 		if u < -1 or u - 1 > m or c.length_squared() - u * u > 1.4: continue
 		for h in a.s.hits():
@@ -568,7 +687,7 @@ func hit_bots(o: Vector3, d: Vector3, mx: float) -> Dictionary:
 
 func fire() -> void:
 	var s := P.slot(); var g: Dictionary = Guns.GUNS[s.k]; var x: Dictionary = s.x
-	if P.cool > 0 or P.rl > 0 or P.use > 0: return
+	if P.cool > 0 or P.rl > 0 or P.use > 0 or P.cut_ > 0: return
 	if s.ammo <= 0:
 		if M.lp: sfx.play("empty"); reload()
 		P.cool = .15; return
@@ -576,7 +695,7 @@ func fire() -> void:
 	if not x.has("supp"): P.loud = t
 	var ads := vm.ads; var mv := Vector2(P.vel.x, P.vel.z).length(); var base: float = g.spread if g.has("pellets") else lerpf(g.get("hip", g.spread * 3.2), g.spread * .35, smoothstep(.5, 1, ads))
 	var sp := base * (1 + mv * .1 * (1 - ads)) * (1.0 if P.on else 1.8) * (.75 if P.crouch else 1.0) * (1 + P.bloom); P.bloom = minf(1.6, P.bloom + .16); var C := cam.global_transform; var e := C.origin; var mz := C * Vector3(.115 * (1 - ads), -.1 * (1 - ads) - .04, -1.1 if g.has("scope") else -.75); var hits := {}
-	if g.has("shell"): toss(62, 1.5, g.dmg * Guns.RARE[s.rar].m, 5, true)
+	if g.has("shell"): lob("nade", e - C.basis.z * .9, -C.basis.z * 62 + Vector3(0, 1.5, 0), 5, P, g.dmg * Guns.RARE[s.rar].m, true)
 	else:
 		for i in g.get("pellets", 1):
 			var a := randf() * TAU; var r := sqrt(randf()) * sp; var d := (C.basis * Vector3(cos(a) * r, sin(a) * r, -1)).normalized(); var h := W.ray(e, d, 700); var b := hit_bots(e, d, h.t if h else 700.0); var u: float = b.t if b else h.t if h else 300.0; var to := e + d * u
@@ -585,7 +704,7 @@ func fire() -> void:
 				var fo: float = maxf(.45, 1 - (u - g.range) / g.range * .6) if u > g.range else 1.0; var dm: float = g.dmg * Guns.RARE[s.rar].m * fo * ((2.5 if g.has("scope") else 2.0) if b.head else b.mul); var o: Array = hits.get_or_add(b.a, [0.0, false, to]); o[0] += dm; o[1] = o[1] or b.head; fx.blood(to)
 			elif h: fx.impact(to, h.normal)
 	var hd := false; var kl := false
-	for a: Bot in hits: var o: Array = hits[a]; hd = hd or o[1]; dmg += minf(o[0], a.hp + a.armor); damage(a, o[0], P, false, o[1]); kl = kl or not a.alive; hud.number(o[2], o[0], ("h" if o[1] else "") if a.alive else "k")
+	for a: Bot in hits: var o: Array = hits[a]; hd = hd or o[1]; dmg += minf(o[0], a.hp + a.armor); damage(a, o[0], P, false, o[1]); kl = kl or not a.up(); hud.number(o[2], o[0], ("h" if o[1] else "") if a.up() else "k")
 	if hits: P.hm_c = Color("ff4a30") if kl else Color("ffd23f") if hd else Color.WHITE; P.hm_t = .28; if not kl: sfx.play("hit", 0, 1.4 if hd else 1.0)
 	var rc: float = g.rec * (.7 if x.has("grip") else 1.0); var ad := lerpf(1, .72, ads) * (.8 if P.crouch else 1.0); P.rp += rc * ad * (.85 + randf() * .3); P.ry += rc * ad * (randf() - .47) * .7; vm.fire(clampf(g.rec * 42, .4, 1.6)); P.shake += g.rec * 1.5; sfx.play("shot_quiet" if x.has("supp") else "shot_" + s.k, -2)
 	if not x.has("supp"): flash.position = mz; flash.light_energy = 5
@@ -633,6 +752,9 @@ func upd_player(dt: float) -> void:
 		if P.pos.y <= g2 + .02: P.pos.y = g2; P.mode = ""; P.vel = Vector3(P.vel.x * .4, 0, P.vel.z * .4); P.on = true; P.lift = 0; P.shake += .35; sfx.play("land"); sfx.air(0); vm.draw = 1.4; landed(); hood = W.hood(P.pos.x, P.pos.z); hood_t = t + 12; big("נחתת ב" + hood if hood != "" else "נחתת")
 		chute.visible = P.mode == "chute"; chute.position = P.pos + Vector3(0, 3.3, 0); chute.rotation.y = P.yaw; vm.update(dt, true)
 		if P.mode != "": enter()
+	elif P.down:
+		var gr := W.ph.ground(P.pos.x, P.pos.z, P.pos.y, .4); P.vel.x = damp(P.vel.x, wx * .9, 6, dt); P.vel.z = damp(P.vel.z, wz * .9, 6, dt); P.pos = W.ph.resolve(P.pos + Vector3(P.vel.x, 0, P.vel.z) * dt, .36, .9, .4); P.vel.y = 0.0 if P.pos.y < gr + .05 else P.vel.y - 17 * dt; P.pos.y = maxf(gr, P.pos.y + P.vel.y * dt); P.eye_h = damp(P.eye_h, .5, 6, dt); P.lift = 0; P.jp = false; M.lp = false; vm.update(dt, true)
+		msg = "עוזרים לך" if t - P.aid_t < .3 else "חבר בדרך אליך  [X]ויתור" if bots.any(func(b): return b.help_to == P and b.up()) else "[X]ויתור"
 	elif not P.ride.is_empty(): drive(dt, f, r); P.eye_h = damp(P.eye_h, 1.86, 9, dt); P.lift = 0; P.cool -= dt; vm.update(dt, true); M.lp = false; P.jp = false; enter()
 	elif not P.climb.is_empty():
 		var c := P.climb; c.t += dt / c.d; var k := clampf(c.t, 0, 1); var w := smoothstep(.45, 1, k); P.pos = Vector3(lerpf(c.from.x, c.to.x, w), lerpf(c.from.y, c.to.y, smoothstep(0, .7, k)), lerpf(c.from.z, c.to.z, w)); P.vel = Vector3.ZERO; vm.update(dt, true)
@@ -644,7 +766,9 @@ func upd_player(dt: float) -> void:
 	var sc: bool = g.has("scope"); var z := (zoom if vm.ads > .86 else 1.0) if sc else lerpf(1, zoom, smoothstep(0, 1, vm.ads)); var tf := (80 + absf(P.ride.v) * .7 if not P.ride.is_empty() else 92.0 if P.mode == "fall" else 82.0 if P.mode != "" else (32.0 if M.r else 78.0) if tour else 84.0 if vm.sprint > .5 else 78.0) / z; fov = tf if sc and vm.ads > .8 else damp(fov, tf, 14, dt); cam.fov = fov
 
 func walk(dt: float, s: Dictionary, g: Dictionary, f: float, r: float, wx: float, wz: float, mdx: float, mdy: float) -> void:
-	var ph := W.ph; var ads: bool = not tour and M.r and P.rl <= 0 and P.use <= 0
+	var ph := W.ph; P.cut_ -= dt; var ads: bool = not tour and M.r and P.rl <= 0 and P.use <= 0 and P.cut_ <= 0; aid_at = null
+	if squad: for b in bots: if b.alive and b.down and b.friend(P) and b.pos.distance_squared_to(P.pos) < 5: aid_at = b
+	if aid_at and held(KEY_E, KEY_F): aid(aid_at, dt); wx = 0; wz = 0; ads = false; P.cool = maxf(P.cool, .2)
 	if f > 0: P.still = 0
 	else: P.still += dt; if P.still > .35: P.lock_run = false
 	var spr: bool = P.lock_run and f > 0 and not ads and not M.l and P.use <= 0 and P.rl <= 0
@@ -681,13 +805,14 @@ func walk(dt: float, s: Dictionary, g: Dictionary, f: float, r: float, wx: float
 		if not LN.has(l.kind) or absf(l.pos.x - P.pos.x) > 1.3 or absf(l.pos.z - P.pos.z) > 1.3 or absf(l.pos.y - P.pos.y) > 1.4: continue
 		if l.kind == "ammo": for q in P.slots: if q != null: P.res[Guns.GUNS[q.k].ammo] += 2 if q.k == "launcher" else roundi(Guns.GUNS[q.k].mag * (1.2 if q == s else .6))
 		if l.kind != "ammo":
-			var k: String = {"med": "meds", "plate": "plates", "nade": "nades"}[l.kind]
+			var k: String = Gear.BAG[l.kind]
 			if P.get(k) >= 5: continue
 			P.set(k, P.get(k) + 1)
 		big("+ " + LN[l.kind], .9); take_loot(l); sfx.play("pick")
 	enter(); var n := near() if not tour else null
 	if shop_on and (n == null or n.kind != "bench"): shop(false)
 	if shop_on or tour: msg = ""
+	elif aid_at: msg = "[E]להחזיק: עזרה ל" + aid_at.name
 	elif n: msg = "[E]%s, %s, %s" % [Guns.GUNS[n.gun.k].n, Guns.GUNS[n.gun.k].type, Guns.RARE[n.gun.rar].n] if n.kind == "gun" else "[E]" + {"ride": "עלייה על הקורקינט", "bench": "עמדת שדרוג", "chest": "פתיחת הארגז", "supply": "משלוח אספקה"}[n.kind]
 	elif P.rl <= 0 and P.armor < 100 and P.plates > 0 and t - P.last_hit < 12: msg = "[T]פלטת שריון"
 	elif P.hp < 45 and P.meds > 0: msg = "[H]ערכת ריפוי"
@@ -697,9 +822,16 @@ func step(dt: float) -> void:
 	t += dt; upd_later()
 	if not tour: upd_zone(dt)
 	if P.alive: upd_player(dt)
-	else: cam.position.y = damp(cam.position.y, P.pos.y + .35, 4, dt); cam.rotation.z = damp(cam.rotation.z, .9, 3, dt); P.hurt = .8; vm.visible = false; msg = ""
+	else:
+		vm.visible = false; msg = ""
+		if spec == null or not spec.alive:
+			spec = null
+			if t - P.last_hit > 2: for b in bots: if b.alive and b.friend(P): spec = b; break
+		if spec and not over:      # looks over the shoulder of a friend
+			P.hurt = 0; P.yaw -= M.dx * .0021 * Config.sens; P.pitch = clampf(P.pitch - M.dy * .0021 * Config.sens, -1.2, .5); M.dx = 0.0; M.dy = 0.0; P.pos = spec.pos; var o := spec.pos + Vector3(0, 1.9, 0); var d := Basis.from_euler(Vector3(P.pitch, P.yaw, 0)) * Vector3(.12, .06, 1).normalized(); var h := W.ray(o, d, 3.6); cam.position = o + d * ((h.t - .2) if h else 3.4); cam.rotation = Vector3(P.pitch, P.yaw, 0); cam.fov = 75; msg = "צופים ב%s  [רווח]סיום" % spec.name
+		else: cam.position.y = damp(cam.position.y, P.pos.y + .35, 4, dt); cam.rotation.z = damp(cam.rotation.z, .9, 3, dt); P.hurt = .8
 	for b in bots: b.update(dt)
-	upd_nades(dt)
+	upd_nades(dt); gear.update(dt); if squad: upd_squad(dt)
 	if supply and supply.pos.y > supply.floor_y: supply.pos.y = maxf(supply.floor_y, supply.pos.y - dt * 11); supply.g.position.y = supply.pos.y; supply.g.visible = true; if supply.pos.y == supply.floor_y: supply.g.get_node("chute").visible = false
 	loot_t -= dt
 	if loot_t < 0 and not tour:
@@ -714,11 +846,11 @@ func step(dt: float) -> void:
 	hunt_t -= dt
 	if hunt_t < 0 and not tour:   # someone nearby comes looking for the player now and then
 		hunt_t = 9
-		if P.alive and P.mode == "" and t > grace + 6:
+		if P.up() and P.mode == "" and t > grace + 6:
 			var n := 0
 			for b in bots:
 				var d := b.pos.distance_to(P.pos)
-				if not (b.alive and b.mode == "" and b.tgt == null and d > 45 and d < (200 if n else 340) and n < 2): continue
+				if not (b.up() and b.lead == null and not b.friend(P) and b.mode == "" and b.tgt == null and d > 45 and d < (200 if n else 340) and n < 2): continue
 				n += 1; b.rush = t + 25; var a := randf() * TAU; var r := 0.0 if W.halls.home(P.pos) and randf() < .5 else 18.0      # neither an entrance hall nor a roof is a hiding place
 				b.go(P.pos.x + cos(a) * r, P.pos.z + sin(a) * r, P.pos.y if r == 0 else -1e9)
 	gas.visible = not tour
@@ -737,7 +869,7 @@ func _process(d: float) -> void:
 	elif state in ["menu", "end"]: orbit += dt * .03; var e := eye0(); cam.fov = 55; fov = 55; cam.position = e + Vector3(cos(orbit) * 150, 58, sin(orbit) * 150); cam.look_at(e + Vector3(0, 6, 0)); cam.rotate_object_local(Vector3.UP, -.2); vm.visible = false
 	if state != "pause": fx.update(dt); flash.light_energy = damp(flash.light_energy, 0, 38, dt)
 	city(); big_t -= dt; gas_v = damp(gas_v, 1.0 if state == "play" and P.mode == "" and Vector2(P.pos.x - zone.x, P.pos.z - zone.z).length() > zone.r else 0.0, 4, dt)
-	var pl_ := state in ["play", "pause"]; grade.set_shader_parameter("hurt", clampf(P.hurt, 0, 1) if pl_ else 0.0); grade.set_shader_parameter("gas", gas_v if pl_ else 0.0); grade.set_shader_parameter("scope", 1.0 if pl_ and P.alive and P.mode == "" and Guns.GUNS[P.slot().k].has("scope") and vm.ads > .86 and P.ride.is_empty() else 0.0); hud.update(dt); menu.tick()
+	var pl_ := state in ["play", "pause"]; grade.set_shader_parameter("hurt", clampf(P.hurt, 0, 1) if pl_ else 0.0); grade.set_shader_parameter("gas", gas_v if pl_ else 0.0); grade.set_shader_parameter("scope", 1.0 if pl_ and P.alive and P.mode == "" and Guns.GUNS[P.slot().k].has("scope") and vm.ads > .86 and P.ride.is_empty() else 0.0); grade.set_shader_parameter("blind", clampf((P.blind - t) / 2.2, 0, 1) if state == "play" and P.alive else 0.0); hud.update(dt); menu.tick()
 	if state == "play" and d < .2 and not auto_run:   # keep it smooth: fewer pixels while frames are slow, more again when there is time to spare
 		slow_ms = lerpf(d * 1000 if slow_ms == 0 else slow_ms, d * 1000, .04); slow_n += 1
 		if slow_n > 50: slow_n = 0; var v := get_viewport(); v.scaling_3d_scale = clampf(v.scaling_3d_scale * (.88 if slow_ms > 24 else 1.08 if slow_ms < 13.5 else 1.0), .6, 1)

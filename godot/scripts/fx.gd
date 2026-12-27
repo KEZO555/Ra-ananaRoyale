@@ -39,6 +39,7 @@ func tracer(a: Vector3, b: Vector3) -> void:
 	ti = (ti + 1) % 64; tm.set_instance_transform(ti, Transform3D(Basis((b - a) / d, Vector3(now, d, 0), Vector3(0, 0, 1)), a))
 func muzzle(p: Vector3) -> void: part(p, Vector3.ZERO, .045, .5 + randf() * .4, 0, Color(6, 4.4, 2.4, 1), 0, 1, -500, 1)
 func boom(p: Vector3) -> void:
+	if p.distance_to(get_viewport().get_camera_3d().global_position) > 450: return
 	var o := p + Vector3(0, .4, 0); var f := Ter.H(p.x, p.z) + .05
 	for k in 60: part(o, Vector3(r() * 9, randf() * 6, r() * 9), 1.6 + randf() * 2, 1, 2.4, Color(.05, .045, .04, .6), -.5, 2.6, f)
 	for k in 40: part(o, Vector3(r() * 13, randf() * 8, r() * 13), .35 + randf() * .3, .9, 2.4, Color(5, 2.1, .5, .9), -1, 4, f)

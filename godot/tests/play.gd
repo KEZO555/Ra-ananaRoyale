@@ -257,3 +257,53 @@ func t_stairpics() -> void:
 		for v in l: P.pos = v[1]; cam.position = v[1]; cam.look_at(v[2]); cam.fov = 78; W.halls.tick = 0; W.halls.update(cam.position, false, .2); W.near_models(cam.position, false); await frames(2); RenderingServer.render_loop_enabled = true; await shot("st%d_%s" % [h.kind, v[0]]); RenderingServer.render_loop_enabled = false
 		set_process(true); await frames(1)
 	ok("pictures", done.size() > 1, done.keys())
+
+# ---------- gear, friends, wounded
+## a soldier that stands still where it is put
+func dummy(i: int, p: Vector3) -> Bot:
+	var b := bots[i]; b.alive = true; b.down = false; b.mode = ""; b.s.rise(); b.pos = p; b.vel = Vector3.ZERO; b.hp = 100; b.armor = 0; b.think = 999; b.tgt = null; b.vis = false; b.path = PackedVector3Array(); b.pi_ = 0; b.wait = 999; b.zone = zone.i; b.cov_t = -9; b.cov_n = 1e9; b.blind = 0; b.help_to = null; b.fol = 1e9; b.last_hit = -99; b.last = p; b.place(); return b
+func open_dir() -> Vector3:
+	var best := 0.0; var d := Vector3.FORWARD
+	for i in 72: var v := Vector3(sin(i * TAU / 72), 0, cos(i * TAU / 72)); var h := W.ray(P.eye(), v, 60); var l: float = h.t if h else 60.0; if l > best: best = l; d = v
+	return d
+func face(q: Vector3) -> void: var v := q - P.eye(); P.yaw = atan2(-v.x, -v.z); P.pitch = atan2(v.y, Vector2(v.x, v.z).length()); P.rp = 0; P.ry = 0
+func t_gear() -> void:
+	await arena(); var d := open_dir(); var b := dummy(0, W.ph.resolve(P.pos + d * 1.6, .3, 1.7)); b.yaw = atan2(d.x, d.z); face(b.pos + Vector3(0, 1.2, 0)); await run(.2); face(b.pos + Vector3(0, 1.2, 0)); press(KEY_V); await run(.5)
+	ok("knife from the front", b.alive and absf(b.hp - 40) < 1, b.hp); await run(.4); b = dummy(0, W.ph.resolve(P.pos + d * 1.6, .3, 1.7)); b.yaw = atan2(-d.x, -d.z); face(b.pos + Vector3(0, 1.2, 0)); press(KEY_V); await run(.8); ok("knife from behind", not b.alive)
+	P.smokes = 2; P.flashes = 1; P.nades = 1; P.thr = "nade"; press(KEY_B); ok("next grenade", P.thr == "smoke", P.thr); b = dummy(1, P.pos + d * 24); b.pos.y = Ter.H(b.pos.x, b.pos.z); ok("sees before", sees(P.eye(), b.eye())); var sm := P.smokes; press(KEY_G); await run(.1); ok("thrown", nades.size() == 1 and P.smokes == sm - 1); nades[0].p = P.pos + d * 12 + Vector3(0, .5, 0); nades[0].v = Vector3.ZERO; await run(4.5)
+	ok("smoke hides", gear.clouds.size() == 1 and not sees(P.eye(), b.eye()), "%.1f m" % gear.smoke(P.eye(), b.eye())); b.think = 0; b.yaw = atan2(d.x, d.z); grace = 0; await run(1); ok("bot does not see through", b.tgt == null); b.think = 999; await run(14); ok("smoke goes", gear.clouds.is_empty() and sees(P.eye(), b.eye()))
+	P.thr = "flash"; b = dummy(1, P.pos + d * 14); b.yaw = atan2(d.x, d.z); face(b.pos + Vector3(0, 2.0, 0)); press(KEY_G); await run(2.2); ok("flash blinds", b.blind > t + .5, "%.1f s" % (b.blind - t)); lob("flash", P.eye() + d * 3, Vector3.ZERO, .1, b); await run(.3); ok("blinds the player", P.blind > t + 1, "%.1f s" % (P.blind - t)); await run(5)
+	P.scans = 1; press(KEY_Q); ok("scanner", gear.scan > 10 and P.scans == 0); hud.mini.queue_redraw(); await frames(3)
+	b = dummy(1, P.pos + d * 18); b.pos.y = Ter.H(b.pos.x, b.pos.z); P.hp = 100; P.armor = 0; b.nades = 1; b.throw_at(P.pos, "nade"); await run(2.8); ok("bot grenade lands", P.hp < 100, "hp %.0f" % P.hp); P.hp = 1e9
+	var hid := 0; var n := 0      # cover: from places in the street
+	for i in W.within(420, 285, 150):
+		if i % 5 or n >= 25: continue
+		b = dummy(2, W.nodes[i]); var e := b.pos + Vector3(cos(i) * 22, 1.6, sin(i) * 22); if not W.los(b.eye(), e): continue
+		n += 1; if b.hide_from(e): hid += 1; if W.los(b.cov + Vector3(0, 1, 0), e): hid -= 100
+	ok("finds cover", hid > n * .3, "%d of %d" % [hid, n]); b.cov_t = -9
+	var hp_ := P.pos
+	for i in W.within(420, 285, 150):
+		var nx: Vector3 = W.nodes[W.links[i]]; b = dummy(3, W.nodes[i]); P.pos = b.pos + (nx - b.pos).normalized() * 14; P.pos.y = Ter.H(P.pos.x, P.pos.z)
+		if W.los(P.eye(), b.eye()) and b.hide_from(P.eye()): hp_ = P.pos; break
+	d = (b.pos - P.pos).normalized(); b.cov_t = -9; b.think = 0; b.cov_n = 0; b.cool = 0; b.yaw = atan2(d.x, d.z); b.meds = 2; P.hp = 1e9; var saw := false; grace = 0; b.hp = 90
+	for i in 40: await run(.5); damage(b, 0.0 if b.hp < 50 else 25.0, P); saw = saw or b.cov_t > t; if saw and b.hp > 65 and b.meds < 2: break
+	ok("hurt bot hides and bandages", saw and b.meds < 2, "meds %d hp %.0f hid %s" % [b.meds, b.hp, saw])
+
+func t_squad() -> void:
+	Config.squad = 3; lobby(); await run(.1); ok("teams", squad == 3); fly(); var m := bots.filter(func(b): return b.friend(P)); ok("three friends", m.size() == 3 and teams() == 25, teams()); await run(60, func(): return pl.t * VP > 1240); P.jp = true; await run(90, func(): return P.mode == ""); await run(12)
+	var far_ := 0.0; for b in m: far_ = maxf(far_, b.pos.distance_to(P.pos))
+	ok("they land beside the player", far_ < 40 and m.all(func(b): return b.mode == ""), "%.0f m" % far_)
+	await arena(); Config.squad = 3; await arena(); m = bots.filter(func(b): return b.friend(P)); for b in m: b.pos = P.pos + Vector3(3, 0, 3); b.place()
+	keys[KEY_W] = true; P.yaw = -PI / 2; P.lock_run = true; await run(14); keys[KEY_W] = false; await run(6); far_ = 0; for b in m: far_ = maxf(far_, b.pos.distance_to(P.pos))
+	for b in m: print("     mate ", b.pos.distance_to(P.pos), " path ", b.pi_, "/", b.path.size(), " tgt ", b.tgt != null, " jam ", b.jam)
+	ok("they come along", far_ < 25, "%.0f m" % far_); press(KEY_J); ok("wait here", m[0].stay); var w: Vector3 = m[0].pos; keys[KEY_W] = true; await run(5); keys[KEY_W] = false; ok("and stay", m[0].pos.distance_to(w) < 4, "%.1f m" % m[0].pos.distance_to(w)); press(KEY_J)
+	var h0: float = m[0].hp; damage(m[0], 50, P); ok("no harm to friends", m[0].hp == h0); await run(4)
+	P.armor = 0; P.hp = 10; damage(P, 50, bots[0]); ok("wounded, not out", P.down and P.alive and not over); var hp0 := P.hp; await run(20, func(): return not P.down); ok("helped up", P.up() and P.hp >= 40, "hp %.0f" % P.hp)
+	var a: Bot = m[1]; a.armor = 0; a.hp = 5; damage(a, 50, bots[0]); for q in [m[0], m[2]]: q.stay = true; q.pos = P.pos + Vector3(-60, 0, 0); q.think = 999; q.blind = 1e9
+	ok("friend down", a.down); P.pos = a.pos + Vector3(.8, 0, 0); keys[KEY_E] = true; await run(5); keys[KEY_E] = false; ok("player helps", a.up(), "help %.1f" % a.help)
+	kill(a, bots[0], false, false); ok("friend out", not a.alive and not over); P.money = 5000; make_offers(); buy(offers.size() - 1); ok("bought back", a.alive and a.mode == "drop"); await run(25, func(): return a.mode == ""); ok("lands again", a.mode == "" and a.pos.distance_to(P.pos) < 60)
+	var e := bots[0]; var e2 := bots[1]; ok("enemy teams", e.friend(e2) and not e.friend(bots[4])); for i in 4: bots[i].blind = 0; bots[i].alive = true; bots[i].down = false; bots[i].mode = ""; bots[i].hp = 50; bots[i].armor = 0
+	damage(e, 500, P); ok("enemy wounded first", e.down and e.alive); for i in [1, 2, 3]: damage(bots[i], 500, P)
+	ok("whole team out", not e.alive and not bots[3].alive); kill(P, bots[5], false, false); await run(3); ok("looks on", not over and spec != null and spec.friend(P)); await frames(4)
+	for b in bots: if b.alive and not b.friend(P): b.down = false; kill(b, m[0], false, false)
+	ok("team wins", over and win and P.place == 1)

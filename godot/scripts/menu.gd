@@ -1,7 +1,7 @@
 class_name Menu
 extends RefCounted
 ## Start screen, settings, keys, credits, pause, lobby, end. Works with the mouse or with the arrow keys and Enter.
-const KEYS := [["W A S D", "הליכה"], ["Shift", "ריצה: לחיצה נועלת, לחיצה נוספת משחררת"], ["X", "ריצה קדימה בלי ידיים"], ["C", "כריעה, ותוך כדי ריצה החלקה"], ["רווח", "קפיצה, טיפוס על קיר, מצנח"], ["קליק שמאלי", "ירי"], ["קליק ימני", "כיוון"], ["R", "טעינה"], ["1 2 3, גלגלת", "החלפת נשק"], ["E", "נשק, ארגז, שדרוג, עלייה וירידה מקורקינט"], ["H", "ערכת ריפוי"], ["T", "פלטת שריון"], ["G", "רימון"], ["M", "מפה, ולחיצה עליה מסמנת מקום"], ["Z", "סימון המקום שמולך"], ["N", "השתקה"], ["Esc", "הפסקה"]]
+const KEYS := [["W A S D", "הליכה"], ["Shift", "ריצה: לחיצה נועלת, לחיצה נוספת משחררת"], ["X", "ריצה קדימה בלי ידיים"], ["C", "כריעה, ותוך כדי ריצה החלקה"], ["רווח", "קפיצה, טיפוס על קיר, מצנח"], ["קליק שמאלי", "ירי"], ["קליק ימני", "כיוון"], ["R", "טעינה"], ["1 2 3, גלגלת", "החלפת נשק"], ["E", "נשק, ארגז, שדרוג, נסיעה. להחזיק ליד חבר פצוע: עזרה"], ["H", "ערכת ריפוי"], ["T", "פלטת שריון"], ["G, B", "זריקת רימון, החלפה בין רסס, עשן והלם"], ["V", "סכין, מאחור חיסול מיידי"], ["Q", "סורק: מראה במפה מי קרוב"], ["J", "הצוות: לחכות כאן או לבוא אחריי"], ["M", "מפה, ולחיצה עליה מסמנת מקום"], ["Z", "סימון המקום שמולך"], ["N", "השתקה"], ["Esc", "הפסקה"]]
 const CRED := "מפה: © תורמי OpenStreetMap, רישיון ODbL, openstreetmap.org/copyright
 
 תמונות הרחוב שלפיהן נבנו החזיתות: Mapillary, הצלמים nadavs23 ו־trigSkarim, רישיון CC BY-SA 4.0, עובדו
@@ -69,7 +69,7 @@ func close() -> void: root.visible = false; page = ""
 func pages(p: String) -> Array:
 	var back := func(_d): open(from)
 	match p:
-		"main": return [["התחלת משחק", func(_d): G.lobby()], ["סיור ברעננה", func(_d): open("tour"), "בלי יריבים"], ["הגדרות", func(_d): open("set")], ["מקשים", func(_d): open("keys")], ["קרדיטים", func(_d): open("cred")], ["יציאה", func(_d): G.get_tree().quit()]]
+		"main": return [["התחלת משחק", func(_d): G.lobby()], ["משחקים", func(d): Config.squad = posmod(Config.squad + d, 4); Config.save(); open("main", cur), Config.TEAM[Config.squad], true], ["סיור ברעננה", func(_d): open("tour"), "בלי יריבים"], ["הגדרות", func(_d): open("set")], ["מקשים", func(_d): open("keys")], ["קרדיטים", func(_d): open("cred")], ["יציאה", func(_d): G.get_tree().quit()]]
 		"pause": return [["המשך", func(_d): G.resume()]] + ([["מעבר למקום אחר", func(_d): open("tour")]] if G.tour else []) + [["הגדרות", func(_d): open("set")], ["מקשים", func(_d): open("keys")], ["יציאה לתפריט", func(_d): G.quit_match()]]
 		"tour":
 			var o := [["חזרה", back]]
@@ -119,9 +119,9 @@ func keys_page() -> void:
 
 func ended() -> void: end_at = G.wall + .7; from = "main"; open("end")
 func end_page() -> void:
-	var a := label(Label.new(), 76, Color("f3efe3"), Hud.bold); a.text = "רעננה שלך" if G.win else "המשחק נגמר"; lines.add_child(a); var b := label(Label.new(), 20); b.text = "נשארת אחרי כולם." if G.win else "הירי הגיע מ%s." % G.end_info.by if G.end_info.by != "" else "האזור הבטוח היה רחוק מדי."; lines.add_child(b)
+	var a := label(Label.new(), 76, Color("f3efe3"), Hud.bold); a.text = "רעננה שלך" if G.win else "המשחק נגמר"; lines.add_child(a); var b := label(Label.new(), 20); b.text = ("הצוות שלכם נשאר אחרון." if G.squad else "נשארת אחרי כולם.") if G.win else "הירי הגיע מ%s." % G.end_info.by if G.end_info.by != "" else "האזור הבטוח היה רחוק מדי."; lines.add_child(b)
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 12); lines.add_child(h); var t := int(G.end_info.t)
-	for e in [[1 if G.win else G.P.place, "מקום מתוך %d" % (G.NB + 1)], [G.P.kills, "חיסולים"], [roundi(G.dmg), "נזק"], ["%d:%02d" % [t / 60, t % 60], "זמן"]]:
+	for e in [[1 if G.win else G.P.place, "מקום מתוך %d" % ((G.NB + 1) / (G.squad + 1))], [G.P.kills, "חיסולים"], [roundi(G.dmg), "נזק"], ["%d:%02d" % [t / 60, t % 60], "זמן"]]:
 		var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", flat(Color(.047, .055, .035, .78), Hud.GOLD)); var v := VBoxContainer.new(); var n := label(Label.new(), 36, Color("f3efe3"), Hud.bold); n.text = str(e[0]); n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; var m := label(Label.new(), 15); m.text = e[1]; v.add_child(n); v.add_child(m); p.add_child(v); h.add_child(p)
 	var sp := Control.new(); sp.custom_minimum_size.y = 20; lines.add_child(sp)
 

@@ -19,6 +19,7 @@ var ft := 0.0
 var kick := 0.0
 var fr := 0
 var time := {}
+var low := false
 
 func setup(i: int) -> void:
 	var t := i % 4; sk = load("res://models/troop%d.scn" % t).instantiate(); add_child(body); body.add_child(sk); sk.rotation.y = PI; sk.scale = Vector3.ONE * (0.97 + ((i * 37) % 7) * 0.01)
@@ -65,6 +66,10 @@ func pose(dt: float, speed: float, rel := 0.0, crouch := false, aiming := false,
 		gun.visible = false
 		for s in [-1.0, 1.0]: rig.ik("L" if s < 0 else "R", I * (neck + R * s * .3 + Vector3(0, .5, 0) + F * .06), inv * (R * s - F * .3))
 		return
+	body.position.y = 0; body.rotation.x = 0
+	if low:      # wounded: bent over on the ground, one hand on the body
+		gun.visible = false; body.rotation.x = -.62; body.position.y = -.12
+		rig.ik("L", I * (neck + Vector3(0, -.5, 0) + F * .2 - R * .05), inv * (R * -.7 - Vector3(0, .6, 0))); rig.ik("R", I * (neck + Vector3(0, -.62, 0) + F * .42 + R * .22), inv * (R * .8 - Vector3(0, .3, 0))); return
 	gun.visible = true; var pis := k == "pistol"; var p := pitch * ai; var ru := sin(clampf(reload, 0, 1) * PI) if reload > 0 else 0.0; kick = damp(kick, 0, 16, dt)
 	var off := neck + R * lerpf(.03, .05 if pis else .135, ai) + Vector3(0, lerpf(-.33, .1 if pis else 0.0, ai) + sin(p) * .12, 0) + F * (lerpf(.27, .47 if pis else .25, ai) - kick * .05)
 	gun.position = global_transform.affine_inverse() * off; gun.basis = Basis.from_euler(Vector3(lerpf(-.38, p, ai) - ru * .25, lerpf(.62, 0, ai) + ru * .2, ru * .35)); var g := gun.global_transform; var gb := inv * g.basis
@@ -93,4 +98,5 @@ func hits() -> Array:
 	for s in ["L", "R"]:
 		a.call(s + " Calf", .12, false, .75); a.call(s + " Foot", .1, false, .75, .05); a.call(s + " Forearm", .075, false, .75); o.append([(T * rig.at(id[s + " Thigh"])).lerp(T * rig.at(id[s + " Calf"]), .45), .13, false, .8])
 	return o
+func rise() -> void: dead = 0; body.rotation = Vector3.ZERO; body.position = Vector3.ZERO; gun.visible = true; visible = true
 func die(front: bool) -> void: dead = .001; fd = 1.0 if front else -1.0

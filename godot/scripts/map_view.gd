@@ -59,7 +59,15 @@ func _draw() -> void:
 			elif l.kind == "ride": dot.call(l.pos.x, l.pos.z, 6, Color("7be36a"))
 	if G.supply: sq.call(G.supply.pos.x, G.supply.pos.z, 9 if whole else 8, Color("ff8a5c"))
 	if G.mark_at != null: dot.call(G.mark_at.x, G.mark_at.z, 9, Color("ffd23f"))
-	for b in G.bots: if b.alive and G.t - b.loud < 1.5 and Vector2(b.pos.x - P.pos.x, b.pos.z - P.pos.z).length() < 150: dot.call(b.pos.x, b.pos.z, 7, Color("ff4a30"))
+	var sc := G.gear.scan > 0; var r2 := Gear.SCAN_R
+	if sc and G.state != "lobby": var u := fmod(14 - G.gear.scan, 2.0) / 2; draw_arc(at.call(P.pos.x, P.pos.z), r2 * u * k, 0, TAU, 64, Color(.35, 1, .75, 1 - u), 4, true)
+	for b in G.bots:
+		if not b.alive: continue
+		if b.friend(P):
+			if G.squad and b.mode != "plane" and G.state != "lobby": dot.call(b.pos.x, b.pos.z, 7, Color("ff6a4a") if b.down else Color("7be36a"))
+			continue
+		var d := Vector2(b.pos.x - P.pos.x, b.pos.z - P.pos.z).length()
+		if (G.t - b.loud < 1.5 and d < 150) or G.t - b.spot_t < 2.5 or (sc and d < r2 and b.mode == ""): dot.call(b.pos.x, b.pos.z, 7, Color("ff4a30"))
 	if not G.pl.is_empty() and (P.mode == "plane" or G.state == "lobby"): var q := G.pl; draw_dashed_line(at.call(q.x - q.d.x * 1080, q.z - q.d.z * 1080), at.call(q.x + q.d.x * 1080, q.z + q.d.z * 1080), Color("ffe9b0"), 5, 16)
 	for h in D.hoods:   # names stay upright
 		var p: Vector2 = at.call(h.c[0], h.c[1])

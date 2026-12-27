@@ -14,6 +14,7 @@ var mini_t := 0.0
 var areas := []
 var blds := []
 var nums := []
+var teams := 0
 
 class Rim extends Control:
 	func _draw() -> void: draw_arc(size / 2, size.x / 2 + 2, 0, TAU, 96, Color(0, 0, 0, .45), 5, true); draw_arc(size / 2, size.x / 2, 0, TAU, 96, Color(.95, .94, .89, .75), 2.5, true)
@@ -53,7 +54,7 @@ func update(dt: float) -> void:
 	var P := G.P; P.hm_t -= dt; P.dir_t -= dt
 	for n in nums: n.t -= dt
 	nums = nums.filter(func(n): return n.t > 0); root.queue_redraw(); mini_t -= dt
-	if mini_t <= 0: mini_t = .05; mini.queue_redraw(); mv.render_target_update_mode = SubViewport.UPDATE_ONCE
+	if mini_t <= 0: mini_t = .05; teams = G.teams() if G.squad and Engine.get_process_frames() % 4 == 0 or teams == 0 else teams; mini.queue_redraw(); mv.render_target_update_mode = SubViewport.UPDATE_ONCE
 	if fm.visible: var s := root.size.y * .94; fm_map.size = Vector2(s, s); fm_map.position = (root.size - fm_map.size) / 2; fm_map.queue_redraw()
 
 class Screen extends Control:
@@ -108,7 +109,7 @@ class Screen extends Control:
 		if d > z.r and not air: txt(Vector2(132, 313), "מחוץ לאזור הבטוח, %d מ׳" % roundi(d - z.r), 16, Color("ff6a4a"))
 		elif z.phase != "end": txt(Vector2(132, 313), ("האזור מצטמצם בעוד " if z.phase == "wait" else "האזור נסגר ") + tm, 16, Color("ffd28a"))
 		var x := w - 24
-		for e in [["נותרו", G.left], ["חיסולים", P.kills]]: draw_rect(Rect2(x - 82, 16, 82, 58), Color(.06, .067, .047, .72)); draw_rect(Rect2(x - 3, 16, 3, 58), Hud.GOLD); txt(Vector2(x - 42, 45), str(e[1]), 30); txt(Vector2(x - 42, 66), e[0], 14, Color.WHITE, 0, Hud.semi); x -= 92
+		for e in ([["נותרו", G.left], ["צוותים", H.teams], ["חיסולים", P.kills]] if G.squad else [["נותרו", G.left], ["חיסולים", P.kills]]): draw_rect(Rect2(x - 82, 16, 82, 58), Color(.06, .067, .047, .72)); draw_rect(Rect2(x - 3, 16, 3, 58), Hud.GOLD); txt(Vector2(x - 42, 45), str(e[1]), 30); txt(Vector2(x - 42, 66), e[0], 14, Color.WHITE, 0, Hud.semi); x -= 92
 		var y := 92.0
 		for f in G.feed:
 			if f[0] < G.wall: continue
@@ -119,7 +120,11 @@ class Screen extends Control:
 		txt(Vector2(24, h - 92), "$%d" % P.money, 22, Color("ffd76a"), -1)
 		for i in 3: draw_rect(Rect2(344 - (i + 1) * 108 + 4, h - 84, 104, 9), Color(0, 0, 0, .66)); var a := clampf((P.armor - i * 50) / 50, 0, 1) * 104; draw_rect(Rect2(344 - i * 108 - a, h - 84, a, 9), Color("5fb4ff"))
 		draw_rect(Rect2(24, h - 70, 320, 24), Color(0, 0, 0, .66)); var hw := 320 * P.hp / 100; draw_rect(Rect2(344 - hw, h - 70, hw, 24), Color("ff4a30") if P.hp < 35 else Color("d8d3c2")); txt(Vector2(184, h - 52), str(ceili(P.hp)), 18); var ix := 344.0
-		for e in [["ריפוי", P.meds, "H"], ["פלטות", P.plates, "T"], ["רימונים", P.nades, "G"]]: ix -= txt(Vector2(ix, h - 20), e[0], 15, Color.WHITE, 1, Hud.semi) + 6; ix -= txt(Vector2(ix, h - 20), str(e[1]), 20, Color.WHITE, 1) + 7; ix -= key(Vector2(ix, h - 21), e[2], 11) + 14
+		for e in [["ריפוי", P.meds, "H"], ["פלטות", P.plates, "T"], [{"nade": "רסס", "smoke": "עשן", "flash": "הלם"}[P.thr], P.get(Gear.BAG[P.thr]), "G"], ["סורק", P.scans, "Q"]]: ix -= txt(Vector2(ix, h - 20), e[0], 15, Color.WHITE, 1, Hud.semi) + 6; ix -= txt(Vector2(ix, h - 20), str(e[1]), 20, Color.WHITE, 1) + 7; ix -= key(Vector2(ix, h - 21), e[2], 11) + 14
+		friends(P)
+		if P.down: draw_rect(Rect2(m.x - 130, h * .6, 260, 10), Color(0, 0, 0, .7)); draw_rect(Rect2(m.x + 130 - 260 * P.hp / 100, h * .6, 260 * P.hp / 100, 10), Color("ff4a30")); draw_rect(Rect2(m.x + 130 - 260 * P.help, h * .6 + 14, 260 * P.help, 6), Color("7be36a")); return
+		if not P.alive: return
+		if G.aid_at and G.aid_at.help > 0: draw_rect(Rect2(m.x - 90, h * .6, 180, 8), Color(0, 0, 0, .7)); draw_rect(Rect2(m.x + 90 - 180 * G.aid_at.help, h * .6, 180 * G.aid_at.help, 8), Color("7be36a"))
 		if air: return
 		# weapons
 		var y0 := h - 22.0
@@ -135,8 +140,25 @@ class Screen extends Control:
 			for v in [Vector2(0, -1), Vector2(0, 1), Vector2(-1, 0), Vector2(1, 0)]: draw_line(m + v * (sp - 1), m + v * (sp + 11), Color(0, 0, 0, .5), 4); draw_line(m + v * sp, m + v * (sp + 10), Color.WHITE, 2)
 		if P.hm_t > 0: var c := Color(P.hm_c, clampf(P.hm_t / .15, 0, 1)); for v in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]: draw_line(m + v * 6, m + v * 16, c, 3, true)
 		if P.dir_t > 0: var a := -Person.turn(P.yaw, P.dir) - PI / 2; draw_arc(m, 185, a - .32, a + .32, 24, Color(1, .23, .14, clampf(P.dir_t, 0, 1)), 8, true)
-		for b in G.bots: if G.t - b.trod < .9 and b.pos.distance_squared_to(P.pos) < 1600: steps(P, b, m)
+		for b in G.bots: if G.t - b.trod < .9 and not b.friend(P) and b.pos.distance_squared_to(P.pos) < 1600: steps(P, b, m)
 		if P.rl > 0 or P.use > 0: var k: float = 1 - P.rl / g.rel if P.rl > 0 else 1 - P.use / P.use_t; draw_rect(Rect2(m.x - 90, h * .6, 180, 6), Color(0, 0, 0, .7)); draw_rect(Rect2(m.x + 90 - 180 * k, h * .6, 180 * k, 6), Color("ffd28a"))
+
+	const MATE := Color("7be36a")
+	## names over the friends, and their health on the left
+	func friends(P: Player) -> void:
+		if G.squad == 0: return
+		var y := size.y - 122.0
+		for b in G.bots:
+			if not b.friend(P): continue
+			var c := Color("8a8a80") if not b.alive else Color("ff6a4a") if b.down else MATE; draw_rect(Rect2(24, y - 15, 150, 21), Color(.06, .067, .047, .6)); var w := 150 * clampf(b.hp / 100, 0, 1); draw_rect(Rect2(174 - w, y + 3, w, 3), c); txt(Vector2(168, y), b.name, 15, c, 1, Hud.semi)
+			if b.down: txt(Vector2(30, y), "פצוע", 13, c, -1, Hud.semi)
+			elif not b.alive: txt(Vector2(30, y), "בחוץ", 13, c, -1, Hud.semi)
+			elif b.stay: txt(Vector2(30, y), "מחכה", 13, c, -1, Hud.semi)
+			y -= 26
+			if not b.alive or b.mode in ["car", "plane"]: continue
+			var d := b.pos.distance_to(G.cam.global_position); var q = at(b.pos + Vector3(0, .9 if b.down else 2.15, 0))
+			if q == null: continue
+			txt(q, ("✚ " if b.down else "") + b.name, 15, Color(c, clampf(d / 6, .35, .95))); if d > 40: txt(q + Vector2(0, 16), "%d מ׳" % d, 12, Color(c, .8), 0, Hud.semi)
 
 	## enemies on foot nearby: a pair of footprints on a ring, in the direction they come from; bigger and redder when close
 	func steps(P: Player, b: Bot, m: Vector2) -> void:
@@ -159,5 +181,5 @@ class Screen extends Control:
 
 	func shop() -> void:
 		var n: int = G.offers.size(); var r := Rect2(size.x / 2 - 260, size.y / 2 - (n * 36 + 100) / 2, 520, n * 36 + 100); draw_rect(r, Color(.06, .067, .047, .95)); draw_rect(Rect2(r.position, Vector2(520, 4)), Hud.GOLD); var y := r.position.y + 42; txt(Vector2(r.end.x - 22, y), "שדרוג " + Guns.GUNS[G.P.slot().k].n, 23, Color.WHITE, 1); txt(Vector2(r.position.x + 22, y), "$%d" % G.P.money, 23, Color("ffd76a"), -1); y += 14
-		for i in n: var o: Array = G.offers[i]; var c := Color(1, 1, 1, 1.0 if o[2] and G.P.money >= o[1] else .38); draw_rect(Rect2(r.position.x + 22, y, 476, 1), Color(1, 1, 1, .13)); y += 36; key(Vector2(r.end.x - 26, y - 11), str(i + 1), 15); txt(Vector2(r.end.x - 66, y - 10), o[0], 18, c, 1, Hud.semi); txt(Vector2(r.position.x + 26, y - 10), "$%d" % o[1], 18, Color(Color("ffd76a"), c.a), -1, Hud.semi)
+		for i in n: var o: Array = G.offers[i]; var c := Color(1, 1, 1, 1.0 if o[2] and G.P.money >= o[1] else .38); draw_rect(Rect2(r.position.x + 22, y, 476, 1), Color(1, 1, 1, .13)); y += 36; key(Vector2(r.end.x - 26, y - 11), "1234567890-="[i], 15); txt(Vector2(r.end.x - 66, y - 10), o[0], 18, c, 1, Hud.semi); txt(Vector2(r.position.x + 26, y - 10), "$%d" % o[1], 18, Color(Color("ffd76a"), c.a), -1, Hud.semi)
 		txt(Vector2(r.end.x - 22, r.end.y - 14), "מספר לקנייה, E לסגירה", 14, Color(1, 1, 1, .75), 1, Hud.semi)
