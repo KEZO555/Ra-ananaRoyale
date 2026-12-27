@@ -1,0 +1,16 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/ground.gdshader" id="1_26x61"]
+[ext_resource type="Texture2D" path="res://assets/tex/grass_Diffuse.webp" id="2_317h2"]
+[ext_resource type="Texture2D" path="res://assets/tex/grass_nor_gl.webp" id="3_3qde7"]
+[ext_resource type="Texture2D" path="res://assets/pics/ground_mask.png" id="4_giw81"]
+[ext_resource type="Texture2D" path="res://assets/tex/paver_Diffuse.webp" id="5_7wus0"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_26x61")
+shader_parameter/grass = ExtResource("2_317h2")
+shader_parameter/grass_n = ExtResource("3_3qde7")
+shader_parameter/pav = ExtResource("5_7wus0")
+shader_parameter/mask = ExtResource("4_giw81")
+shader_parameter/area = Vector4(-3600, -3240, 6480, 5760)

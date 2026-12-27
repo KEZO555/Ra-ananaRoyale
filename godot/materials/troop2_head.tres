@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/chars/Military_Male_04_head_color.webp" id="1_ffrlf"]
+[ext_resource type="Texture2D" path="res://assets/chars/Military_Male_04_head_normal.webp" id="2_ynkk5"]
+
+[resource]
+albedo_texture = ExtResource("1_ffrlf")
+roughness = 0.62
+normal_enabled = true
+normal_texture = ExtResource("2_ynkk5")

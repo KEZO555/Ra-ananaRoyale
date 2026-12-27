@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/leaf.gdshader" id="1_lra5c"]
+[ext_resource type="Texture2D" path="res://assets/pics/t0_1.webp" id="2_qqr8k"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_lra5c")
+shader_parameter/map = ExtResource("2_qqr8k")
+shader_parameter/cut = null

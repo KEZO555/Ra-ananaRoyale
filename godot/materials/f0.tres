@@ -1,0 +1,29 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/surface.gdshader" id="1_66tb4"]
+[ext_resource type="Texture2D" path="res://assets/tex/plaster2_Diffuse.webp" id="2_cocad"]
+[ext_resource type="Texture2D" path="res://assets/tex/plaster2_nor_gl.webp" id="3_1rq46"]
+[ext_resource type="Texture2D" path="res://assets/pics/f0.webp" id="4_mp0y5"]
+[ext_resource type="Texture2D" path="res://assets/pics/f0_n.webp" id="5_sx43t"]
+[ext_resource type="Texture2D" path="res://assets/pics/f0_r.webp" id="6_ar8vv"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_66tb4")
+shader_parameter/map = ExtResource("4_mp0y5")
+shader_parameter/nmap = ExtResource("5_sx43t")
+shader_parameter/orm = ExtResource("6_ar8vv")
+shader_parameter/dcol = ExtResource("2_cocad")
+shader_parameter/dnor = ExtResource("3_1rq46")
+shader_parameter/tone = Vector3(1, 1, 1)
+shader_parameter/K = null
+shader_parameter/rough = 1.0
+shader_parameter/metal = 1.0
+shader_parameter/emit = null
+shader_parameter/has_n = true
+shader_parameter/detail = true
+shader_parameter/dscale = Vector3(6, 5.6, 0.45)
+shader_parameter/rep = Vector2(1, 1)
+shader_parameter/mirrored = false
+shader_parameter/grime = 1
+shader_parameter/layer = 0.0

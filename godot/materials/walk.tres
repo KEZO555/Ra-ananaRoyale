@@ -1,0 +1,25 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/surface.gdshader" id="1_0p07i"]
+[ext_resource type="Texture2D" path="res://assets/tex/paver_Diffuse.webp" id="2_8drws"]
+[ext_resource type="Texture2D" path="res://assets/tex/paver_nor_gl.webp" id="3_jp88f"]
+[ext_resource type="Texture2D" path="res://assets/tex/paver_arm.webp" id="4_3t7v4"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_0p07i")
+shader_parameter/map = ExtResource("2_8drws")
+shader_parameter/nmap = ExtResource("3_jp88f")
+shader_parameter/orm = ExtResource("4_3t7v4")
+shader_parameter/tone = Vector3(1, 1, 1)
+shader_parameter/K = null
+shader_parameter/rough = 1.0
+shader_parameter/metal = 0.0
+shader_parameter/emit = null
+shader_parameter/has_n = true
+shader_parameter/detail = null
+shader_parameter/dscale = null
+shader_parameter/rep = Vector2(1, 1)
+shader_parameter/mirrored = false
+shader_parameter/grime = 2
+shader_parameter/layer = 1.0

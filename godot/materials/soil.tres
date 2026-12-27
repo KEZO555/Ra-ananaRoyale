@@ -1,0 +1,25 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/surface.gdshader" id="1_4vtr6"]
+[ext_resource type="Texture2D" path="res://assets/tex/grass_Diffuse.webp" id="2_jlkoa"]
+[ext_resource type="Texture2D" path="res://assets/tex/grass_nor_gl.webp" id="3_c0ju4"]
+[ext_resource type="Texture2D" path="res://assets/tex/grass_arm.webp" id="4_ahnpv"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_4vtr6")
+shader_parameter/map = ExtResource("2_jlkoa")
+shader_parameter/nmap = ExtResource("3_c0ju4")
+shader_parameter/orm = ExtResource("4_ahnpv")
+shader_parameter/tone = Vector3(0.48514995, 0.37626213, 0.26225066)
+shader_parameter/K = null
+shader_parameter/rough = 1.0
+shader_parameter/metal = 0.0
+shader_parameter/emit = null
+shader_parameter/has_n = true
+shader_parameter/detail = null
+shader_parameter/dscale = null
+shader_parameter/rep = Vector2(1, 1)
+shader_parameter/mirrored = false
+shader_parameter/grime = 0
+shader_parameter/layer = 0.0

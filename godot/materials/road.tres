@@ -1,0 +1,25 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/surface.gdshader" id="1_fghjp"]
+[ext_resource type="Texture2D" path="res://assets/tex/asphalt_Diffuse.webp" id="2_84nef"]
+[ext_resource type="Texture2D" path="res://assets/tex/asphalt_nor_gl.webp" id="3_lhy55"]
+[ext_resource type="Texture2D" path="res://assets/tex/asphalt_arm.webp" id="4_mkvb5"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_fghjp")
+shader_parameter/map = ExtResource("2_84nef")
+shader_parameter/nmap = ExtResource("3_lhy55")
+shader_parameter/orm = ExtResource("4_mkvb5")
+shader_parameter/tone = Vector3(1, 1, 1)
+shader_parameter/K = null
+shader_parameter/rough = 1.0
+shader_parameter/metal = 0.0
+shader_parameter/emit = null
+shader_parameter/has_n = true
+shader_parameter/detail = null
+shader_parameter/dscale = null
+shader_parameter/rep = Vector2(1, 1)
+shader_parameter/mirrored = false
+shader_parameter/grime = 2
+shader_parameter/layer = 3.0

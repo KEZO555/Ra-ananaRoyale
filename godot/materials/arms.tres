@@ -1,0 +1,13 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/chars/Military_Male_01_body_color.webp" id="1_p5k6s"]
+[ext_resource type="Texture2D" path="res://assets/chars/Military_Male_01_body_normal.webp" id="2_46yh2"]
+
+[resource]
+albedo_color = Color(0.935741, 0.9452769, 0.8433892, 1)
+albedo_texture = ExtResource("1_p5k6s")
+roughness = 0.86
+normal_enabled = true
+normal_texture = ExtResource("2_46yh2")
+use_z_clip_scale = true
+z_clip_scale = 0.1

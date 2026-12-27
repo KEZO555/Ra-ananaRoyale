@@ -1,0 +1,27 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/surface.gdshader" id="1_f6b7q"]
+[ext_resource type="Texture2D" path="res://assets/pics/shop_e.webp" id="2_b5a8g"]
+[ext_resource type="Texture2D" path="res://assets/pics/shop.webp" id="3_u4qgg"]
+[ext_resource type="Texture2D" path="res://assets/pics/shop_n.webp" id="4_k5vuq"]
+[ext_resource type="Texture2D" path="res://assets/pics/shop_r.webp" id="5_0ssam"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_f6b7q")
+shader_parameter/map = ExtResource("3_u4qgg")
+shader_parameter/nmap = ExtResource("4_k5vuq")
+shader_parameter/orm = ExtResource("5_0ssam")
+shader_parameter/emap = ExtResource("2_b5a8g")
+shader_parameter/tone = Vector3(1, 1, 1)
+shader_parameter/K = null
+shader_parameter/rough = 1.0
+shader_parameter/metal = 1.0
+shader_parameter/emit = 0.9
+shader_parameter/has_n = true
+shader_parameter/detail = null
+shader_parameter/dscale = null
+shader_parameter/rep = Vector2(1, 1)
+shader_parameter/mirrored = false
+shader_parameter/grime = 0
+shader_parameter/layer = 0.0

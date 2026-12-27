@@ -1,0 +1,18 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/pics/shrub.webp" id="1_f0y4k"]
+[ext_resource type="Texture2D" path="res://assets/pics/shrub_r.webp" id="2_8cqjl"]
+[ext_resource type="Texture2D" path="res://assets/pics/shrub_n.webp" id="3_rnobr"]
+
+[resource]
+transparency = 2
+alpha_scissor_threshold = 0.5
+alpha_antialiasing_mode = 0
+cull_mode = 2
+albedo_texture = ExtResource("1_f0y4k")
+metallic_texture = ExtResource("2_8cqjl")
+metallic_texture_channel = 2
+roughness_texture = ExtResource("2_8cqjl")
+roughness_texture_channel = 1
+normal_enabled = true
+normal_texture = ExtResource("3_rnobr")

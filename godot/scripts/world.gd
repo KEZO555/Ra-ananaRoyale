@@ -1,0 +1,236 @@
+class_name World
+extends Node3D
+## The city. A light copy of all of it is always there; full blocks of 180 m are loaded around the player and dropped behind.
+const CELL := 180.0
+const REACH := {"low": 60.0, "med": 110.0, "high": 240.0}
+const VIEW := {"low": [1500.0, 600.0], "med": [2600.0, 1100.0], "high": [6000.0, 2400.0]}   # how far houses and trees are drawn
+const LOD := ["car0", "car1", "car2", "ccar", "barrier", "plamp", "bench", "shrub"]
+
+var D: Dictionary
+var ph: Phys
+var lim: Dictionary
+var ncx: int
+var ncz: int
+var q := "high"
+var reach := 240.0
+var blocks := {}          # number -> loaded block
+var wanted := {}          # number -> being read
+var have := {}            # numbers that have a block at all
+var far := {}             # number -> things of the light copy
+var version := 0
+var nodes := PackedVector3Array()
+var links := {}
+var main := PackedInt32Array()
+var astar := AStar3D.new()
+var closest := AStar3D.new()
+var spots := PackedVector2Array()
+var hood_grid := PackedByteArray()
+var segs := {}
+var road_at := {}
+var road_n := 0
+var grass := Grass.new()
+var full := {}            # full models of what stands near the camera
+var near_at := Vector3(1e9, 0, 0)
+var env: Environment
+var sun: DirectionalLight3D
+signal progress(text: String, part: float)
+
+func build(quality: String) -> void:
+	q = quality; reach = REACH[q]
+	progress.emit("קורא את המפה", 0.05); await get_tree().process_frame
+	D = JSON.parse_string(FileAccess.get_file_as_string("res://data/meta.json")); lim = D.lim; Ter.load_heights(D.grid)
+	ncx = int((Ter.NX - 1) * Ter.S / CELL); ncz = int((Ter.NZ - 1) * Ter.S / CELL)
+	for f in ResourceLoader.list_directory("res://city/cells"): have[int(f)] = true
+	progress.emit("מיישר את הגבעות", 0.15); await get_tree().process_frame
+	ph = Phys.new(Ter.X0, Ter.Z0, Ter.X0 + (Ter.NX - 1) * Ter.S, Ter.Z0 + (Ter.NZ - 1) * Ter.S, lim)
+	light(); hills()
+	progress.emit("מקים את רעננה", 0.35); await get_tree().process_frame
+	var hs := FileAccess.get_file_as_bytes("res://data/houses.bin").to_float32_array(); ph.add_list(hs); body(Ter.prisms(hs), 1)
+	progress.emit("מצייר את העיר מרחוק", 0.5); await get_tree().process_frame
+	var fs: Node3D = load("res://city/far.scn").instantiate(); add_child(fs)
+	for c: GeometryInstance3D in fs.get_children():
+		var s := c.name.rsplit("_", true, 1); var i := int(s[1]); far.get_or_add(i, []).append(c)
+		c.visibility_range_end = VIEW[q][1] if c.name.begins_with("tree") else VIEW[q][0]
+	add_child(load("res://city/landmarks.scn").instantiate())
+	progress.emit("מחבר את הרחובות", 0.7); await get_tree().process_frame
+	net(); await get_tree().process_frame
+	add_child(grass); grass.setup(self)
+	for k in LOD:
+		var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.use_custom_data = true; m.mesh = load("res://models/%s.res" % k); m.instance_count = 64; m.visible_instance_count = 0
+		var e := MultiMeshInstance3D.new(); e.multimesh = m; e.custom_aabb = AABB(Vector3(-5000, -100, -5000), Vector3(10000, 300, 10000)); add_child(e); full[k] = {"m": m, "on": {}, "node": e}
+
+# ---------- light
+func light() -> void:
+	sun = DirectionalLight3D.new(); add_child(sun); sun.look_at_from_position(Vector3(-0.62, 0.66, 0.5), Vector3.ZERO)
+	sun.light_color = Color(1, 0.886, 0.729); sun.light_energy = 1.35; sun.shadow_enabled = true; sun.light_angular_distance = 0.5
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if q != "low" else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = {"low": 120.0, "med": 220.0, "high": 420.0}[q]; sun.directional_shadow_split_1 = 0.05; sun.directional_shadow_split_2 = 0.16; sun.directional_shadow_split_3 = 0.42; sun.directional_shadow_blend_splits = q == "high"
+	sun.shadow_bias = 0.04; sun.shadow_normal_bias = 1.2; sun.directional_shadow_fade_start = 0.85
+	var s := ShaderMaterial.new(); s.shader = load("res://shaders/sky.gdshader"); var sk := Sky.new(); sk.sky_material = s; sk.radiance_size = Sky.RADIANCE_SIZE_128; sk.process_mode = Sky.PROCESS_MODE_QUALITY
+	env = Environment.new(); env.background_mode = Environment.BG_SKY; env.sky = sk; env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.75; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES; env.tonemap_exposure = 0.92; env.tonemap_white = 6.0
+	env.fog_enabled = true; env.fog_density = 0.0004; env.fog_light_color = Color(0.72, 0.7, 0.66); env.fog_light_energy = 0.9; env.fog_sun_scatter = 0.12; env.fog_aerial_perspective = 0.35; env.fog_sky_affect = 0.0
+	env.glow_enabled = true; env.glow_intensity = 0.35; env.glow_bloom = 0.02; env.glow_hdr_threshold = 1.3
+	env.ssao_enabled = q != "low"; env.ssao_radius = 1.3; env.ssao_intensity = 2.2; env.ssao_power = 1.4; env.ssil_enabled = q == "high"; env.ssil_intensity = 0.7
+	env.adjustment_enabled = true; env.adjustment_saturation = 1.08; env.adjustment_contrast = 1.06
+	var w := WorldEnvironment.new(); w.environment = env; add_child(w)
+
+func hills() -> void:
+	var mt: Material = load("res://materials/ground.tres"); var n := 36   # squares of 36 steps
+	for b in range(0, Ter.NZ - 1, n):
+		for a in range(0, Ter.NX - 1, n):
+			var p := PackedVector3Array(); var nn := PackedVector3Array(); var ix := PackedInt32Array(); var na := mini(n, Ter.NX - 1 - a); var nb := mini(n, Ter.NZ - 1 - b)
+			for j in nb + 1:
+				for i in na + 1:
+					var v := Ter.pt(a + i, b + j); p.append(v); var s := Ter.slope(v.x, v.z); nn.append(Vector3(-s.x, 1, -s.y).normalized())
+					if i < na and j < nb: var k := j * (na + 1) + i; ix.append_array([k, k + 1, k + na + 1, k + 1, k + na + 2, k + na + 1])
+			var r := []; r.resize(Mesh.ARRAY_MAX); r[Mesh.ARRAY_VERTEX] = p; r[Mesh.ARRAY_NORMAL] = nn; r[Mesh.ARRAY_INDEX] = ix
+			var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, r); m.surface_set_material(0, mt)
+			var e := MeshInstance3D.new(); e.mesh = m; e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(e)
+	body(Ter.faces(0, 0, 0) if false else hill_faces(), 1)
+	var u := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(16000, 16000); u.mesh = pm; var um := StandardMaterial3D.new(); um.albedo_color = Color(0.49, 0.478, 0.32); um.roughness = 1; u.material_override = um; u.position = Vector3(D.frame[0], -46, D.frame[1]); u.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(u)
+
+func hill_faces() -> PackedVector3Array:
+	var o := PackedVector3Array(); o.resize((Ter.NX - 1) * (Ter.NZ - 1) * 6); var k := 0
+	for j in Ter.NZ - 1:
+		for i in Ter.NX - 1:
+			var a := Ter.pt(i, j); var b := Ter.pt(i + 1, j); var c := Ter.pt(i, j + 1); var d := Ter.pt(i + 1, j + 1)
+			o[k] = a; o[k + 1] = b; o[k + 2] = c; o[k + 3] = b; o[k + 4] = d; o[k + 5] = c; k += 6
+	return o
+
+func body(f: PackedVector3Array, layer: int) -> void:
+	var b := StaticBody3D.new(); b.collision_layer = layer; b.collision_mask = 0; var c := CollisionShape3D.new(); var s := ConcavePolygonShape3D.new(); s.backface_collision = true; s.set_faces(f); c.shape = s; b.add_child(c); add_child(b)
+
+# ---------- streets: where bots walk, names, neighbourhoods
+func net() -> void:
+	var n: Array = D.nodes; var g := 0
+	for i in range(0, n.size(), 2): nodes.append(Vector3(n[i], Ter.H(n[i], n[i + 1]), n[i + 1])); astar.add_point(g, nodes[g]); g += 1
+	var e: Array = D.edges
+	for i in range(0, e.size(), 2):
+		var a := int(e[i]); var b := int(e[i + 1]); astar.connect_points(a, b)
+		if not links.has(a): links[a] = b
+		if not links.has(b): links[b] = a
+	for i in D.main: main.append(int(i)); closest.add_point(int(i), Vector3(nodes[int(i)].x, 0, nodes[int(i)].z))
+	for i in range(0, D.spots.size(), 2): spots.append(Vector2(D.spots[i], D.spots[i + 1]))
+	for c: String in D.hoodGrid: hood_grid.append(("0123456789abcdefghijklmnopqrstuvwxyz").find(c))
+	for r in D.roads:
+		var pl := PackedVector2Array(); var bx := Rect2(r.p[0][0], r.p[0][1], 0, 0)
+		for v in r.p: pl.append(Vector2(v[0], v[1])); bx = bx.expand(pl[-1])
+		var rd := [pl, r.w + r.sw * 2 + 0.24, r, bx, road_n]; road_n += 1
+		for x in range(floori(bx.position.x / 240), floori(bx.end.x / 240) + 1): for z in range(floori(bx.position.y / 240), floori(bx.end.y / 240) + 1): road_at.get_or_add(Vector2i(x, z), []).append(rd)
+		if r.n == "": continue
+		for i in range(1, r.p.size()):
+			var a := Vector2(r.p[i - 1][0], r.p[i - 1][1]); var b := Vector2(r.p[i][0], r.p[i][1]); var s := [a, b, r.n]
+			for x in range(floori((minf(a.x, b.x) - 60) / 120), floori((maxf(a.x, b.x) + 60) / 120) + 1):
+				for z in range(floori((minf(a.y, b.y) - 60) / 120), floori((maxf(a.y, b.y) + 60) / 120) + 1): segs.get_or_add(Vector2i(x, z), []).append(s)
+
+func near_roads(c: Vector2, r: float) -> Array:
+	var o := {}; var b := Rect2(c, Vector2.ZERO).grow(r)
+	for x in range(floori((c.x - r) / 240), floori((c.x + r) / 240) + 1):
+		for z in range(floori((c.y - r) / 240), floori((c.y + r) / 240) + 1):
+			for e in road_at.get(Vector2i(x, z), []): if b.intersects(e[3].grow(8)) and not o.has(e[4]): o[e[4]] = e
+	return o.values()
+func near_houses(c: Vector2, r: float) -> Array:
+	var o := {}; var k := Phys.C
+	for x in range(ph.ix(c.x - r), ph.ix(c.x + r) + 1):
+		for z in range(ph.iz(c.y - r), ph.iz(c.y + r) + 1):
+			var l = ph.cells[z * ph.nx + x]
+			if l != null: for s: Phys.Solid in l: if s.house: o[s] = s.p
+	return o.values()
+func nearest(x: float, z: float) -> int: return closest.get_closest_point(Vector3(x, 0, z))
+func path(a: int, b: int) -> PackedVector3Array: return astar.get_point_path(a, b)
+func within(x: float, z: float, r: float) -> PackedInt32Array:
+	var o := PackedInt32Array(); var r2 := r * r
+	for i in main:
+		var v := nodes[i]
+		if (v.x - x) * (v.x - x) + (v.z - z) * (v.z - z) < r2: o.append(i)
+	return o
+func street(x: float, z: float) -> String:
+	var m := 60.0; var o := ""; var p := Vector2(x, z)
+	for s in segs.get(Vector2i(floori(x / 120), floori(z / 120)), []):
+		var d := p.distance_to(Geometry2D.get_closest_point_to_segment(p, s[0], s[1]))
+		if d < m: m = d; o = s[2]
+	return o
+func hood_at(x: float, z: float) -> int:
+	var f: Array = D.frame; var n := int(D.hoodN); var s: float = 2.0 * f[4] / n; var i := floori((x - f[0] + f[4]) / s); var j := floori((z - f[1] + f[4]) / s)
+	return 0 if i < 0 or j < 0 or i >= n or j >= n else hood_grid[j * n + i]
+func hood(x: float, z: float) -> String:
+	var k := hood_at(x, z)
+	return D.hoods[k - 1].n if k else ""
+func free_at(x: float, z: float, m := 1.0) -> bool: return not ph.in_house(x, z, m)
+
+# ---------- shots and sight
+var rq := PhysicsRayQueryParameters3D.new()
+func ray(o: Vector3, d: Vector3, mx: float) -> Dictionary:
+	rq.from = o; rq.to = o + d * mx; rq.collision_mask = 1; var h := get_world_3d().direct_space_state.intersect_ray(rq)
+	if h.is_empty(): return h
+	h.t = o.distance_to(h.position)
+	if h.normal.dot(d) > 0: h.normal = -h.normal
+	return h
+func los(a: Vector3, b: Vector3) -> bool:
+	rq.from = a; rq.to = b; rq.collision_mask = 1
+	return get_world_3d().direct_space_state.intersect_ray(rq).is_empty()
+
+# ---------- blocks come and go
+func rect(i: int, x: float, z: float) -> float:
+	var cx := Ter.X0 + (i % ncx + 0.5) * CELL; var cz := Ter.Z0 + (i / ncx + 0.5) * CELL
+	return Vector2(maxf(0, absf(cx - x) - CELL / 2), maxf(0, absf(cz - z) - CELL / 2)).length()
+
+## returns how many blocks are still missing
+func stream(x: float, z: float) -> int:
+	for i in blocks.keys(): if rect(i, x, z) > reach + 90: drop(i)
+	var left := 0; var l := []
+	var a := int((x - Ter.X0) / CELL); var b := int((z - Ter.Z0) / CELL); var r := int(ceil(reach / CELL)) + 1
+	for j in range(maxi(0, b - r), mini(ncz, b + r + 1)):
+		for i in range(maxi(0, a - r), mini(ncx, a + r + 1)):
+			var k := j * ncx + i
+			if have.has(k) and not blocks.has(k):
+				var d := rect(k, x, z)
+				if d < reach: left += 1; if not wanted.has(k): l.append([d, k])
+	l.sort()
+	for e in l:
+		if wanted.size() >= 8: break
+		ResourceLoader.load_threaded_request("res://city/cells/%d.scn" % e[1], "", false, ResourceLoader.CACHE_MODE_IGNORE); wanted[e[1]] = true
+	for k in wanted.keys():
+		var p := "res://city/cells/%d.scn" % k; var s := ResourceLoader.load_threaded_get_status(p)
+		if s == ResourceLoader.THREAD_LOAD_IN_PROGRESS: continue
+		wanted.erase(k)
+		if s == ResourceLoader.THREAD_LOAD_LOADED: place(k, ResourceLoader.load_threaded_get(p)); break   # one a frame
+	return left
+
+func place(k: int, s: PackedScene) -> void:
+	var n: Node3D = s.instantiate(); var b := {"n": n, "items": []}; b.solid = ph.add_list(n.get_meta("solid", PackedFloat32Array())); add_child(n); blocks[k] = b
+	for c in n.get_children():
+		if c is MultiMeshInstance3D and c.name.trim_prefix("s_") in LOD:
+			var m: MultiMesh = c.multimesh; var kind := c.name.trim_prefix("s_")
+			for i in m.instance_count: b.items.append([kind, m, i, m.get_instance_transform(i), m.get_instance_custom_data(i)])
+	for c in far.get(k, []): c.visible = false
+	near_at.x = 1e9; version += 1
+
+func drop(k: int) -> void:
+	var b: Dictionary = blocks[k]; ph.remove_list(b.solid); b.n.queue_free(); blocks.erase(k)
+	for c in far.get(k, []): c.visible = true
+	for f in full.values():
+		for e in f.on.keys(): if f.on[e] == k: f.on.erase(e)
+	near_at.x = 1e9; version += 1
+
+## full models only near the camera
+func near_models(p: Vector3, high: bool) -> void:
+	if p.distance_to(near_at) < 4.0: return
+	near_at = p; var want := {}; var R := 26.0 if q == "low" else 45.0; var R2 := R * R
+	for k in LOD: want[k] = []
+	if not high:
+		for k in blocks:
+			if rect(k, p.x, p.z) > R: continue
+			for e in blocks[k].items:
+				var o: Vector3 = e[3].origin; var d := (o.x - p.x) * (o.x - p.x) + (o.z - p.z) * (o.z - p.z)
+				if d < R2: want[e[0]].append([d, k, e])
+	for kind in LOD:
+		var f: Dictionary = full[kind]; var l: Array = want[kind]; l.sort_custom(func(a, b): return a[0] < b[0]); l.resize(mini(l.size(), 64)); var on := {}
+		for w in l: on[w[2]] = w[1]
+		for e in f.on: if not on.has(e): e[1].set_instance_transform(e[2], e[3])
+		var i := 0
+		for e in on:
+			if not f.on.has(e): e[1].set_instance_transform(e[2], Transform3D(Basis.from_scale(Vector3.ONE * 1e-5), e[3].origin))
+			f.m.set_instance_transform(i, e[3]); f.m.set_instance_custom_data(i, e[4]); i += 1
+		f.m.visible_instance_count = i; f.on = on

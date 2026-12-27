@@ -1,0 +1,16 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/pics/gun_sniper_1.webp" id="1_8bq66"]
+[ext_resource type="Texture2D" path="res://assets/pics/gun_sniper_1_r.webp" id="2_qw4c6"]
+[ext_resource type="Texture2D" path="res://assets/pics/gun_sniper_1_n.webp" id="3_1a60m"]
+
+[resource]
+cull_mode = 2
+albedo_texture = ExtResource("1_8bq66")
+metallic = 1.0
+metallic_texture = ExtResource("2_qw4c6")
+metallic_texture_channel = 2
+roughness_texture = ExtResource("2_qw4c6")
+roughness_texture_channel = 1
+normal_enabled = true
+normal_texture = ExtResource("3_1a60m")

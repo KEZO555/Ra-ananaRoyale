@@ -1,0 +1,31 @@
+# secrets
+.env*
+# made again by the tools, or installed
+node_modules/
+dist/
+target/
+godot/.godot/
+godot/bake/
+godot/export/
+tools/godot/
+tools/brush/
+__pycache__/
+*.pyc
+# sources and results too large for GitHub (kept on the Windows computer)
+source-assets/
+unreal/*
+!unreal/scripts/
+!unreal/tests/
+!unreal/CREDITS.md
+backup-*/
+send-web/
+data/mapillary-city.json
+data/out-*/
+data/splat-*/
+*.ply
+*.npz
+!data/heights.npz
+*.log
+/*.jpg
+.claude/*
+!.claude/launch.json

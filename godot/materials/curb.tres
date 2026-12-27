@@ -1,0 +1,21 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/surface.gdshader" id="1_0dmry"]
+[ext_resource type="Texture2D" path="res://assets/pics/conc.webp" id="2_0hh26"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_0dmry")
+shader_parameter/map = ExtResource("2_0hh26")
+shader_parameter/tone = Vector3(1, 1, 1)
+shader_parameter/K = null
+shader_parameter/rough = 0.8
+shader_parameter/metal = 0.0
+shader_parameter/emit = null
+shader_parameter/has_n = false
+shader_parameter/detail = null
+shader_parameter/dscale = null
+shader_parameter/rep = Vector2(1, 1)
+shader_parameter/mirrored = false
+shader_parameter/grime = 0
+shader_parameter/layer = 2.0

@@ -1,0 +1,29 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/surface.gdshader" id="1_2ou83"]
+[ext_resource type="Texture2D" path="res://assets/tex/plaster2_Diffuse.webp" id="2_3n2jt"]
+[ext_resource type="Texture2D" path="res://assets/tex/plaster2_nor_gl.webp" id="3_na3ml"]
+[ext_resource type="Texture2D" path="res://assets/pics/conc.webp" id="4_yi7o1"]
+[ext_resource type="Texture2D" path="res://assets/pics/plain_n.webp" id="5_qnn5d"]
+[ext_resource type="Texture2D" path="res://assets/pics/plain_r.webp" id="6_ib7df"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_2ou83")
+shader_parameter/map = ExtResource("4_yi7o1")
+shader_parameter/nmap = ExtResource("5_qnn5d")
+shader_parameter/orm = ExtResource("6_ib7df")
+shader_parameter/dcol = ExtResource("2_3n2jt")
+shader_parameter/dnor = ExtResource("3_na3ml")
+shader_parameter/tone = Vector3(1, 1, 1)
+shader_parameter/K = null
+shader_parameter/rough = 1.0
+shader_parameter/metal = 0.0
+shader_parameter/emit = null
+shader_parameter/has_n = true
+shader_parameter/detail = true
+shader_parameter/dscale = Vector3(1.35, 1.35, 0.6)
+shader_parameter/rep = Vector2(1, 1)
+shader_parameter/mirrored = false
+shader_parameter/grime = 1
+shader_parameter/layer = 0.0

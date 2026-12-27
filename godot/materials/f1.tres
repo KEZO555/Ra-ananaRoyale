@@ -1,0 +1,29 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/surface.gdshader" id="1_lb6mt"]
+[ext_resource type="Texture2D" path="res://assets/tex/stone_Diffuse.webp" id="2_n4rpy"]
+[ext_resource type="Texture2D" path="res://assets/tex/stone_nor_gl.webp" id="3_0p1j5"]
+[ext_resource type="Texture2D" path="res://assets/pics/f1.webp" id="4_mfxxk"]
+[ext_resource type="Texture2D" path="res://assets/pics/f1_n.webp" id="5_ma7hp"]
+[ext_resource type="Texture2D" path="res://assets/pics/f1_r.webp" id="6_e0dx5"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_lb6mt")
+shader_parameter/map = ExtResource("4_mfxxk")
+shader_parameter/nmap = ExtResource("5_ma7hp")
+shader_parameter/orm = ExtResource("6_e0dx5")
+shader_parameter/dcol = ExtResource("2_n4rpy")
+shader_parameter/dnor = ExtResource("3_0p1j5")
+shader_parameter/tone = Vector3(1, 1, 1)
+shader_parameter/K = null
+shader_parameter/rough = 1.0
+shader_parameter/metal = 1.0
+shader_parameter/emit = null
+shader_parameter/has_n = true
+shader_parameter/detail = true
+shader_parameter/dscale = Vector3(5, 4.6, 0.8)
+shader_parameter/rep = Vector2(1, 1)
+shader_parameter/mirrored = false
+shader_parameter/grime = 1
+shader_parameter/layer = 0.0

@@ -1,0 +1,11 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/pics/sign2.webp" id="1_x3poh"]
+
+[resource]
+transparency = 2
+alpha_scissor_threshold = 0.5
+alpha_antialiasing_mode = 0
+albedo_color = Color(0.6392157, 0.6392157, 0.6196078, 1)
+albedo_texture = ExtResource("1_x3poh")
+roughness = 0.75

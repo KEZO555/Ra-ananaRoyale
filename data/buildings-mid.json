@@ -1,0 +1,662 @@
+{
+ "note": "Modelled buildings of the pilot, read by eye from the straightened photos (source-assets/facades/<facade>.png). s: metres along the photographed wall, from the left of the photo as a viewer on the street sees it. z: metres above the pavement. d: metres from the footprint line towards the street (negative = inside). Signs are cropped from the photo (real shop names only); everything else is modelled. Heights of the hidden parts are estimates.",
+ "58": {
+  "facade": "b58_e4",
+  "name": "Ahuza 117, Beit Chabad",
+  "sections": [
+   {
+    "s": [
+     0,
+     6.8
+    ],
+    "height": 12.6,
+    "body_back": 0.0,
+    "wall": "wall_beige",
+    "shop": {
+     "z": [
+      0,
+      3.1
+     ],
+     "d": -0.2,
+     "pillar_every": 0
+    },
+    "windows": [
+     {
+      "z": [
+       4.9,
+       6.2
+      ],
+      "w": 1.2,
+      "pitch": 2.2
+     },
+     {
+      "z": [
+       7.7,
+       9.0
+      ],
+      "w": 1.2,
+      "pitch": 2.2
+     },
+     {
+      "z": [
+       10.5,
+       11.8
+      ],
+      "w": 1.2,
+      "pitch": 2.2
+     }
+    ],
+    "roof": {
+     "solar": 2
+    }
+   },
+   {
+    "s": [
+     6.8,
+     74.0
+    ],
+    "height": 14.2,
+    "body_back": -2.4,
+    "wall": "wall_cream",
+    "shop": {
+     "z": [
+      0,
+      3.2
+     ],
+     "d": -1.8,
+     "pillar_every": 4.2
+    },
+    "bands": [
+     {
+      "z": [
+       3.2,
+       4.6
+      ],
+      "d": [
+       -2.4,
+       -0.2
+      ],
+      "mat": "fascia"
+     },
+     {
+      "z": [
+       4.6,
+       7.5
+      ],
+      "d": [
+       -2.4,
+       0.2
+      ],
+      "mat": "wall_cream"
+     },
+     {
+      "z": [
+       7.5,
+       9.3
+      ],
+      "d": [
+       -2.4,
+       -0.2
+      ],
+      "mat": "wall_cream"
+     },
+     {
+      "z": [
+       10.3,
+       12.4
+      ],
+      "d": [
+       -2.4,
+       -0.6
+      ],
+      "mat": "wall_cream"
+     },
+     {
+      "z": [
+       13.2,
+       14.2
+      ],
+      "d": [
+       -2.4,
+       -1.0
+      ],
+      "mat": "wall_cream",
+      "railing": 1.0
+     }
+    ],
+    "windows": [
+     {
+      "z": [
+       9.45,
+       10.2
+      ],
+      "w": 1.6,
+      "pitch": 2.6
+     },
+     {
+      "z": [
+       12.5,
+       13.1
+      ],
+      "w": 1.6,
+      "pitch": 2.6
+     }
+    ],
+    "boxes": [
+     {
+      "s": [
+       25,
+       60
+      ],
+      "z": [
+       14.2,
+       15.4
+      ],
+      "d": [
+       -9.0,
+       -4.5
+      ],
+      "mat": "wall_cream"
+     }
+    ],
+    "round_end": 2.5,
+    "roof": {
+     "solar": 8,
+     "ac": 3
+    }
+   }
+  ],
+  "signs": [
+   {
+    "s": [
+     6.9,
+     10.6
+    ],
+    "z": [
+     3.3,
+     4.6
+    ]
+   },
+   {
+    "s": [
+     10.6,
+     13.8
+    ],
+    "z": [
+     3.3,
+     4.6
+    ]
+   },
+   {
+    "s": [
+     13.8,
+     17.7
+    ],
+    "z": [
+     3.3,
+     4.6
+    ]
+   },
+   {
+    "s": [
+     17.7,
+     21.1
+    ],
+    "z": [
+     3.4,
+     4.6
+    ]
+   },
+   {
+    "s": [
+     21.3,
+     25.0
+    ],
+    "z": [
+     3.4,
+     4.6
+    ]
+   },
+   {
+    "s": [
+     25.1,
+     29.2
+    ],
+    "z": [
+     3.4,
+     4.6
+    ]
+   },
+   {
+    "s": [
+     29.3,
+     41.6
+    ],
+    "z": [
+     3.25,
+     4.95
+    ]
+   },
+   {
+    "s": [
+     7.3,
+     22.5
+    ],
+    "z": [
+     5.0,
+     7.0
+    ]
+   }
+  ]
+ },
+ "396": {
+  "facade": "b396_e11",
+  "name": "shops opposite (Ahuza St, north side)",
+  "sections": [
+   {
+    "s": [
+     0,
+     7.2
+    ],
+    "height": 0
+   },
+   {
+    "s": [
+     7.2,
+     18.9
+    ],
+    "height": 6.3,
+    "body_back": 0.0,
+    "wall": "concrete",
+    "shop": {
+     "z": [
+      0,
+      3.3
+     ],
+     "d": -0.4,
+     "pillar_every": 3.8
+    },
+    "bands": [
+     {
+      "z": [
+       3.3,
+       4.3
+      ],
+      "d": [
+       -0.4,
+       0.3
+      ],
+      "mat": "fascia"
+     }
+    ],
+    "windows": [
+     {
+      "z": [
+       4.7,
+       5.8
+      ],
+      "w": 1.6,
+      "pitch": 3.0
+     }
+    ],
+    "roof": {
+     "ac": 2,
+     "solar": 2
+    }
+   },
+   {
+    "s": [
+     18.9,
+     23.0
+    ],
+    "height": 4.8,
+    "body_back": 0.0,
+    "wall": "wall_white",
+    "shop": {
+     "z": [
+      0,
+      2.6
+     ],
+     "d": -0.2,
+     "pillar_every": 0
+    },
+    "bands": [
+     {
+      "z": [
+       1.8,
+       2.5
+      ],
+      "d": [
+       0,
+       0.6
+      ],
+      "mat": "awning_blue"
+     }
+    ],
+    "roof": {
+     "ac": 1
+    }
+   },
+   {
+    "s": [
+     23.0,
+     37.8
+    ],
+    "height": 4.3,
+    "body_back": 0.0,
+    "wall": "wall_white",
+    "shop": {
+     "z": [
+      0,
+      2.6
+     ],
+     "d": -0.4,
+     "pillar_every": 3.7
+    },
+    "bands": [
+     {
+      "z": [
+       2.4,
+       4.0
+      ],
+      "d": [
+       -0.4,
+       0.2
+      ],
+      "mat": "fascia"
+     },
+     {
+      "z": [
+       4.0,
+       4.3
+      ],
+      "d": [
+       -0.4,
+       0.8
+      ],
+      "mat": "concrete"
+     }
+    ],
+    "roof": {
+     "ac": 2
+    }
+   },
+   {
+    "s": [
+     37.8,
+     56.7
+    ],
+    "height": 3.9,
+    "body_back": 0.0,
+    "wall": "wall_white",
+    "shop": {
+     "z": [
+      0,
+      2.3
+     ],
+     "d": -0.4,
+     "pillar_every": 4.7
+    },
+    "bands": [
+     {
+      "z": [
+       2.3,
+       3.3
+      ],
+      "d": [
+       -0.4,
+       0.2
+      ],
+      "mat": "fascia"
+     },
+     {
+      "z": [
+       2.15,
+       2.3
+      ],
+      "d": [
+       0,
+       1.2
+      ],
+      "mat": "awning_dark"
+     }
+    ],
+    "roof": {
+     "ac": 3
+    }
+   }
+  ],
+  "signs": [
+   {
+    "s": [
+     19.0,
+     23.0
+    ],
+    "z": [
+     1.9,
+     2.45
+    ]
+   },
+   {
+    "s": [
+     24.7,
+     30.4
+    ],
+    "z": [
+     2.45,
+     4.0
+    ]
+   },
+   {
+    "s": [
+     30.8,
+     37.4
+    ],
+    "z": [
+     2.8,
+     4.0
+    ]
+   },
+   {
+    "s": [
+     43.2,
+     47.1
+    ],
+    "z": [
+     2.35,
+     3.2
+    ]
+   },
+   {
+    "s": [
+     47.2,
+     51.4
+    ],
+    "z": [
+     2.4,
+     3.2
+    ]
+   },
+   {
+    "s": [
+     51.7,
+     56.7
+    ],
+    "z": [
+     2.5,
+     3.3
+    ]
+   }
+  ]
+ },
+ "424": {
+  "facade": "b424_e2",
+  "name": "Ahuza 112",
+  "sections": [
+   {
+    "s": [
+     0,
+     3.8
+    ],
+    "height": 4.3,
+    "body_back": 0.0,
+    "wall": "wall_white",
+    "shop": {
+     "z": [
+      0,
+      2.8
+     ],
+     "d": -0.2,
+     "pillar_every": 0
+    },
+    "bands": [
+     {
+      "z": [
+       2.6,
+       2.85
+      ],
+      "d": [
+       0,
+       1.0
+      ],
+      "mat": "awning_blue"
+     }
+    ],
+    "roof": {
+     "ac": 1
+    }
+   },
+   {
+    "s": [
+     3.8,
+     17.3
+    ],
+    "height": 5.6,
+    "body_back": 0.0,
+    "wall": "wall_white",
+    "shop": {
+     "z": [
+      0,
+      3.8
+     ],
+     "d": -0.5,
+     "pillar_every": 4.5
+    },
+    "bands": [
+     {
+      "z": [
+       3.8,
+       5.6
+      ],
+      "d": [
+       -0.5,
+       0.2
+      ],
+      "mat": "wall_white"
+     }
+    ],
+    "roof": {
+     "ac": 1
+    }
+   },
+   {
+    "s": [
+     17.3,
+     24.2
+    ],
+    "height": 5.3,
+    "body_back": 0.0,
+    "wall": "wall_white",
+    "shop": {
+     "z": [
+      0,
+      3.6
+     ],
+     "d": -0.4,
+     "pillar_every": 3.4
+    },
+    "bands": [
+     {
+      "z": [
+       3.6,
+       5.3
+      ],
+      "d": [
+       -0.4,
+       0.2
+      ],
+      "mat": "wall_white"
+     }
+    ],
+    "roof": {
+     "ac": 1
+    }
+   },
+   {
+    "s": [
+     24.2,
+     36.3
+    ],
+    "height": 4.6,
+    "body_back": 0.0,
+    "wall": "concrete",
+    "shop": {
+     "z": [
+      0,
+      3.4
+     ],
+     "d": -0.4,
+     "pillar_every": 4.0
+    },
+    "bands": [
+     {
+      "z": [
+       3.4,
+       4.6
+      ],
+      "d": [
+       -0.4,
+       0.2
+      ],
+      "mat": "fascia"
+     }
+    ],
+    "roof": {
+     "ac": 1
+    }
+   }
+  ],
+  "signs": [
+   {
+    "s": [
+     7.5,
+     12.1
+    ],
+    "z": [
+     4.55,
+     5.5
+    ]
+   },
+   {
+    "s": [
+     18.2,
+     23.1
+    ],
+    "z": [
+     4.25,
+     5.15
+    ]
+   },
+   {
+    "s": [
+     24.7,
+     33.5
+    ],
+    "z": [
+     3.8,
+     4.35
+    ]
+   }
+  ]
+ }
+}

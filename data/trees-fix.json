@@ -1,0 +1,122 @@
+{
+ "note": "hand corrections for tools/facade/find_trees.py, from the 360 photos",
+ "ficus": [
+  [
+   430,
+   548,
+   262,
+   330
+  ]
+ ],
+ "none": [
+  [
+   634,
+   672,
+   312,
+   326.5
+  ]
+ ],
+ "palms": [
+  [
+   552,
+   303.88
+  ],
+  [
+   560,
+   306.12
+  ],
+  [
+   568,
+   308.36
+  ],
+  [
+   576,
+   310.6
+  ],
+  [
+   584,
+   312.84
+  ],
+  [
+   592,
+   315.08
+  ]
+ ],
+ "street": [
+  [
+   560,
+   592,
+   322,
+   345
+  ]
+ ],
+ "move": [
+  [
+   327.22,
+   253.29,
+   340.9,
+   250.7
+  ]
+ ],
+ "west_keep": [
+  [
+   -52,
+   159
+  ],
+  [
+   23,
+   178
+  ]
+ ],
+ "west_note": "palms/trees on the median placed from their directions in two photos: west_swap [x, z, new x, new z] replaces the reading nearest to (x, z); west_palms are added",
+ "west_swap": [
+  [
+   3.5,
+   169,
+   12,
+   173
+  ],
+  [
+   227,
+   224,
+   222.5,
+   226
+  ],
+  [
+   219.3,
+   219.4,
+   215,
+   226
+  ],
+  [
+   237.5,
+   221.4,
+   236.5,
+   230
+  ]
+ ],
+ "west_drop": [
+  [
+   16.5,
+   162.6
+  ]
+ ],
+ "west_palms": [
+  [
+   -27,
+   163
+  ],
+  [
+   -40,
+   159
+  ],
+  [
+   112,
+   199
+  ],
+  [
+   252,
+   234
+  ]
+ ]
+}

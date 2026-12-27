@@ -1,0 +1,25 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/surface.gdshader" id="1_tyvly"]
+[ext_resource type="Texture2D" path="res://assets/tex/gardenwall_Diffuse.webp" id="2_f427r"]
+[ext_resource type="Texture2D" path="res://assets/tex/gardenwall_nor_gl.webp" id="3_qaohr"]
+[ext_resource type="Texture2D" path="res://assets/tex/gardenwall_arm.webp" id="4_1kop1"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_tyvly")
+shader_parameter/map = ExtResource("2_f427r")
+shader_parameter/nmap = ExtResource("3_qaohr")
+shader_parameter/orm = ExtResource("4_1kop1")
+shader_parameter/tone = Vector3(1, 1, 1)
+shader_parameter/K = null
+shader_parameter/rough = 1.0
+shader_parameter/metal = 0.0
+shader_parameter/emit = null
+shader_parameter/has_n = true
+shader_parameter/detail = null
+shader_parameter/dscale = null
+shader_parameter/rep = Vector2(1, 1)
+shader_parameter/mirrored = false
+shader_parameter/grime = 2
+shader_parameter/layer = 0.0

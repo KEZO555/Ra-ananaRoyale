@@ -1,0 +1,7 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/pics/lm_24.webp" id="1_j7t8g"]
+
+[resource]
+albedo_texture = ExtResource("1_j7t8g")
+roughness = 0.6
