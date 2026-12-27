@@ -307,3 +307,63 @@ func t_squad() -> void:
 	ok("whole team out", not e.alive and not bots[3].alive); kill(P, bots[5], false, false); await run(3); ok("looks on", not over and spec != null and spec.friend(P)); await frames(4)
 	for b in bots: if b.alive and not b.friend(P): b.down = false; kill(b, m[0], false, false)
 	ok("team wins", over and win and P.place == 1)
+
+func t_cars() -> void:
+	Config.squad = 3; await arena(); await run(1.0); var n := 0; for l in loot: if l.kind == "car": n += 1
+	ok("cars near", n > 0, n); var l: Loot = null
+	for e in loot: if e.kind == "car" and (l == null or e.pos.distance_to(P.pos) < l.pos.distance_to(P.pos)): l = e
+	var side := Vector3(cos(l.yaw), 0, -sin(l.yaw)); var q := l.pos + side * 3; q.y += 1; var h := W.ray(q, -side, 6); ok("stops bullets", not h.is_empty() and h.collider.has_meta("car"), h.get("t", -1)); P.pos = W.ph.resolve(l.pos + side * .3, .36, 1.75); ok("stops people", P.pos.distance_to(l.pos) > .8, "%.1f" % P.pos.distance_to(l.pos))
+	P.pos = l.pos + side * 1.6; P.yaw = atan2(side.x, side.z); var m := bots.filter(func(b): return b.friend(P)); for b in m: b.mode = ""; b.pos = P.pos + side * 2; b.stay = false
+	await run(.1); ok("prompt", "מכונית" in msg, msg); press(KEY_E); ok("gets in", not P.ride.is_empty() and P.ride.car); ok("friends too", m.all(func(b): return b.mode == "car"))
+	var best := 0.0; var a0: float = P.ride.yaw      # looks for the longest way out
+	for i in 24: var v := Vector3(-sin(a0 + i * TAU / 24), 0, -cos(a0 + i * TAU / 24)); var r := W.ray(P.pos + Vector3(0, .8, 0), v, 200); var t_: float = r.t if r else 200.0; if t_ > best: best = t_; P.ride.yaw = a0 + i * TAU / 24
+	P.yaw = P.ride.yaw; var p := P.pos; keys[KEY_W] = true; var top := 0.0; var inside := 0
+	for i in 60: await run(.1); top = maxf(top, P.ride.v); if W.ph.in_house(P.pos.x, P.pos.z, -.2 if false else 0.0): inside += 1
+	ok("drives", top > 10 and P.pos.distance_to(p) > 20, "%.0f km/h, %.0f m" % [top * 3.6, P.pos.distance_to(p)]); ok("not through houses", inside == 0, inside); ok("camera outside walls", not W.ph.in_house(cam.position.x, cam.position.z) or cam.position.y > P.pos.y + 3)
+	keys[KEY_W] = false; keys[KEY_SPACE] = true; await run(3); keys[KEY_SPACE] = false; ok("brakes", absf(P.ride.v) < .5)
+	# against walls from many sides
+	R_.seed = 4; var bad := 0
+	for i in 14: P.pos = W.nodes[W.within(420, 285, 150)[i * 7]]; P.ride.yaw = R_.randf() * TAU; P.ride.v = 0; keys[KEY_W] = true; keys[KEY_A] = i % 3 == 1; await run(3.0); if W.ph.in_house(P.pos.x, P.pos.z) or P.pos.y < Ter.H(P.pos.x, P.pos.z) - .4: bad += 1
+	keys[KEY_W] = false; keys[KEY_A] = false; ok("stays out of walls", bad == 0, bad); var hp0: float = P.ride.l.hp; P.hp = 100; P.armor = 0; damage(P, 40, bots[0]); ok("car takes the bullets", P.hp > 80 and P.ride.l.hp < hp0, "hp %.0f" % P.hp)
+	P.ride.v = 0; await run(.5); press(KEY_E); ok("gets out", P.ride.is_empty() and m.all(func(b): return b.mode == "")); await run(1); var c: Loot = null
+	for e in loot: if e.kind == "car" and e.pos.distance_to(P.pos) < 4: c = e
+	ok("car stands there", c != null and c.solid.size() == 1 and W.free_at(P.pos.x, P.pos.z, 0)); var b := dummy(0, P.pos + Vector3(30, 0, 0)); c.pos = c.pos; mount(c); P.ride.v = 15.0; b.pos = P.pos + Vector3(-sin(P.ride.yaw), 0, -cos(P.ride.yaw)) * 4; await run(.4); ok("runs people over", b.hp < 100 or b.down, b.hp)
+	P.hp = 100; P.armor = 100; P.ride.l.hp = 1; damage(P, 10, bots[4]); await run(.3); ok("blows up", P.ride.is_empty() and not loot.has(c), "hp %.0f" % P.hp)
+var R_ := RandomNumberGenerator.new()
+
+func t_zip() -> void:
+	Config.squad = 3; await arena(); var n := 0; var bad := {}; var ridden := 0; var t0_ := Time.get_ticks_msec()
+	for c in [Vector2(420, 285), Vector2(-900, -400), Vector2(-300, 500), Vector2(900, -300)]:
+		await place(c.x, c.y); zips.clear()
+		for i in 60: zips.tick = 0; zips.update(P.pos, .1)
+		n += zips.list.size(); print("     at ", c, ": ", zips.list.size(), " cables ", zips.list.map(func(z): return roundi(z.a.distance_to(z.b))))
+		for z in zips.list.slice(0, 5):
+			for e in [[z.a, z.b, z.o], [z.b, z.a, z.h]]:
+				if Time.get_ticks_msec() - t0_ > 40000: break
+				if not zips.list.has(z): continue      # its houses were put away meanwhile
+				P.hp = 100; P.pos = e[0] - Vector3(0, Zips.UP - .05, 0); P.vel = Vector3.ZERO; P.on = true; await run(.2); ridden += 1
+				if not zips.list.has(z): ridden -= 1; continue
+				if zip_at.is_empty(): bad["no prompt at %s, %.1f, down %s climb %s ride %s zip %s mode %s in list %s here %s" % [e[0], P.pos.y - e[0].y, P.down, P.climb, P.ride.is_empty(), P.zip.is_empty(), P.mode, zips.list.has(z), P.pos]] = 1; continue
+				press(KEY_E)
+				if P.zip.is_empty(): bad["E picks something else: " + msg] = 1; continue
+				await run(12, func(): return P.zip.is_empty()); await run(.8); var y := P.pos.y - Ter.H(P.pos.x, P.pos.z)
+				if not e[2].over(P.pos) and not e[2].shaft(P.pos.x, P.pos.z): bad["ends at %.1f, roof %.1f" % [y, e[2].H]] = 1
+	for k in bad: print("     ", k)
+	ok("cables", n > 6, n); ok("ride both ways", ridden > 8 and bad.is_empty(), "%d rides, %d bad" % [ridden, bad.size()])
+	var z: Dictionary = zips.list[0]; P.pos = z.a - Vector3(0, Zips.UP, 0); var m := bots.filter(func(b): return b.friend(P)); for b in m: b.pos = P.pos; b.stay = false; b.mode = ""
+	await run(.1); start_zip([z.a, z.b]); await run(14); ok("friends follow", m.all(func(b): return b.pos.distance_to(P.pos) < 25 and absf(b.pos.y - P.pos.y) < 3), m.map(func(b): return roundi(b.pos.distance_to(P.pos))))
+	start_zip([z.b, z.a]); await run(1.5); press(KEY_SPACE); await run(.2); ok("lets go", P.zip.is_empty())
+
+## one picture of the running game after a moment without drawing; needs --fixed-fps 60, and no particles older than a few frames
+func snap(n: String, sec := .4) -> void:
+	RenderingServer.render_loop_enabled = false; await frames(int(sec * 60)); RenderingServer.render_loop_enabled = true; await frames(4); get_viewport().get_texture().get_image().save_jpg("%s/%s.jpg" % [out, n], .9); RenderingServer.render_loop_enabled = false
+func t_newpics() -> void:
+	RenderingServer.render_loop_enabled = false; Config.squad = 3; await arena(); P.hp = 100; var m := bots.filter(func(b): return b.friend(P)); await run(1.2); var d := open_dir(); P.yaw = atan2(-d.x, -d.z); P.pitch = -.1; var r := Vector3(-d.z, 0, d.x)
+	dummy(NB - 1, P.pos + d * 3.4 + r * .4); m[2].yaw = atan2(d.x, d.z) + .9; m[2].down = true; await snap("n1down", .8); m[2].down = false; for b in m: b.pos = P.pos - d * 5; b.board(false); b.stay = true
+	for i in 3: vm.cut_ = 0; press(KEY_V); await snap("n2knife%d" % i, .1 + i * .1); await run(1)
+	burst(P.pos + d * 14); await run(3.0); await snap("n3smoke", .1); gear.clouds.clear(); await run(5)
+	var e: Loot = null
+	for i in W.within(P.pos.x, P.pos.z, 90): e = cars.park(i, 3); if e: break
+	P.pos = e.pos + Vector3(cos(e.yaw), 0, -sin(e.yaw)) * 4.8; P.yaw = e.yaw + PI / 2 + .3; P.pos.y = Ter.H(P.pos.x, P.pos.z); await snap("n4car", .6); mount(e); await run(1); await snap("n5drive", .1); keys[KEY_W] = true; await run(1.5); await snap("n6drive", .1); keys[KEY_W] = false; P.ride.v = 0; dismount(); await run(.3); show_map(true); gear.scan = 9; await snap("n7map", .1); show_map(false)
+	ok("pictures", true)
+func burst(p: Vector3) -> void: gear.burst_smoke(p)

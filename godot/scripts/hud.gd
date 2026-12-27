@@ -98,7 +98,8 @@ class Screen extends Control:
 		txt(Vector2(132, 266), G.hood, 19); var st := W.street(P.pos.x, P.pos.z); if st != G.hood: txt(Vector2(132, 289), st, 16, Color.WHITE, 0, Hud.semi)
 		compass(m.x)
 		if not G.tour: fight(P, s, g, air, m)
-		if not P.ride.is_empty(): txt(Vector2(m.x + 4, h - 58), "%d" % roundi(absf(P.ride.v) * 3.6), 44, Color.WHITE, 1); txt(Vector2(m.x + 12, h - 58), "קמ״ש", 20, Color.WHITE, -1); message(h - 24, "[E]ירידה")
+		if not P.ride.is_empty(): txt(Vector2(m.x + 4, h - 58), "%d" % roundi(absf(P.ride.v) * 3.6), 44, Color.WHITE, 1); txt(Vector2(m.x + 12, h - 58), "קמ״ש", 20, Color.WHITE, -1); message(h - 24, "[E]יציאה  [רווח]בלם יד" if P.ride.car else "[E]ירידה")
+		if not P.ride.is_empty() and P.ride.car: var q := clampf(P.ride.l.hp / Cars.HP, 0, 1); draw_rect(Rect2(m.x - 80, h - 122, 160, 6), Color(0, 0, 0, .6)); draw_rect(Rect2(m.x + 80 - 160 * q, h - 122, 160 * q, 6), Color("ff6a4a") if q < .4 else Color("d8d3c2"))
 		message(h * .66, G.msg)
 		if G.big_t > 0: txt(Vector2(m.x, h * .22), G.big_s, 38, Color(1, 1, 1, clampf(G.big_t / .4, 0, 1)))
 		if G.tour: var y := h - 96; for l in ["[E]המקום הבא  [Q]הקודם", "[Shift]ריצה מהירה  [קליק ימני]זום", "[M]מפה  [Esc]רשימת המקומות"]: message(y, l, w - 28, 17); y += 34
@@ -120,7 +121,7 @@ class Screen extends Control:
 		txt(Vector2(24, h - 92), "$%d" % P.money, 22, Color("ffd76a"), -1)
 		for i in 3: draw_rect(Rect2(344 - (i + 1) * 108 + 4, h - 84, 104, 9), Color(0, 0, 0, .66)); var a := clampf((P.armor - i * 50) / 50, 0, 1) * 104; draw_rect(Rect2(344 - i * 108 - a, h - 84, a, 9), Color("5fb4ff"))
 		draw_rect(Rect2(24, h - 70, 320, 24), Color(0, 0, 0, .66)); var hw := 320 * P.hp / 100; draw_rect(Rect2(344 - hw, h - 70, hw, 24), Color("ff4a30") if P.hp < 35 else Color("d8d3c2")); txt(Vector2(184, h - 52), str(ceili(P.hp)), 18); var ix := 344.0
-		for e in [["ריפוי", P.meds, "H"], ["פלטות", P.plates, "T"], [{"nade": "רסס", "smoke": "עשן", "flash": "הלם"}[P.thr], P.get(Gear.BAG[P.thr]), "G"], ["סורק", P.scans, "Q"]]: ix -= txt(Vector2(ix, h - 20), e[0], 15, Color.WHITE, 1, Hud.semi) + 6; ix -= txt(Vector2(ix, h - 20), str(e[1]), 20, Color.WHITE, 1) + 7; ix -= key(Vector2(ix, h - 21), e[2], 11) + 14
+		for e in [["ריפוי", P.meds, "H"], ["פלטות", P.plates, "T"], [{"nade": "רסס", "smoke": "עשן", "flash": "הלם"}[P.thr], P.get(Gear.BAG[P.thr]), "G"], ["סורק", P.scans, "Q"]]: ix -= txt(Vector2(ix, h - 20), e[0], 13, Color.WHITE, 1, Hud.semi) + 5; ix -= txt(Vector2(ix, h - 20), str(e[1]), 18, Color.WHITE, 1) + 5; ix -= key(Vector2(ix, h - 21), e[2], 10) + 9
 		friends(P)
 		if P.down: draw_rect(Rect2(m.x - 130, h * .6, 260, 10), Color(0, 0, 0, .7)); draw_rect(Rect2(m.x + 130 - 260 * P.hp / 100, h * .6, 260 * P.hp / 100, 10), Color("ff4a30")); draw_rect(Rect2(m.x + 130 - 260 * P.help, h * .6 + 14, 260 * P.help, 6), Color("7be36a")); return
 		if not P.alive: return

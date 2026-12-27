@@ -52,10 +52,12 @@ func _draw() -> void:
 	var sq := func(x: float, y: float, r: float, col: Color) -> void: draw_set_transform_matrix(T * Transform2D(-rot, at.call(x, y))); draw_rect(Rect2(-r - 1.5, -r - 1.5, 2 * r + 3, 2 * r + 3), Color("12140e")); draw_rect(Rect2(-r, -r, 2 * r, 2 * r), col); draw_set_transform_matrix(T)
 	if not whole:
 		var far := S * .5 / k
+		for q in G.zips.list: draw_line(at.call(q.a.x, q.a.z), at.call(q.b.x, q.b.z), Color(1, 1, 1, .8), 2.5, true)
 		for l in G.loot:
 			if absf(l.pos.x - c.x) > far or absf(l.pos.z - c.y) > far: continue
 			if l.kind == "chest": sq.call(l.pos.x, l.pos.z, 5.5, Color("ffd23f"))
 			elif l.kind == "bench": sq.call(l.pos.x, l.pos.z, 5.5, Color("5fb4ff"))
+			elif l.kind == "car": sq.call(l.pos.x, l.pos.z, 7, Color("7be36a"))
 			elif l.kind == "ride": dot.call(l.pos.x, l.pos.z, 6, Color("7be36a"))
 	if G.supply: sq.call(G.supply.pos.x, G.supply.pos.z, 9 if whole else 8, Color("ff8a5c"))
 	if G.mark_at != null: dot.call(G.mark_at.x, G.mark_at.z, 9, Color("ffd23f"))

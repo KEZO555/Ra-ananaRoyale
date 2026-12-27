@@ -63,12 +63,12 @@ func update(dt: float, hide_it: bool, aiming := false, running := false, speed :
 	g.position = Vector3(.115 * h + sin(bob) * .012 * b + sin(clock * 1.1) * .0016 * (h + .1) - sw.x * h + sprint * .03, -.135 * h - d.sight * a - absf(cos(bob)) * .012 * b + sin(clock * 1.7) * .002 * (h + .08) - draw * .3 + sw.y * h - rk * .06 - sprint * .05, -.29 * h - (.34 if k == "pistol" else .2) * a + kick * .045)
 	g.rotation = Vector3(kick * .035 * (h + .3) - sw.y * 1.3 - sprint * .28 + rk * .25 - draw * .6, -sw.x * 1.5 + sprint * .75, rk * -.42 + kr * kick * .05 + sprint * .12 - sw.x * h)
 	if cut_ > 0:      # the knife comes from the right, cuts across and goes back
-		cut_ -= dt; var q := clampf(1 - cut_ / .5, 0, 1); var c := smoothstep(.12, .42, q); var e := sin(q * PI); g.position = Vector3(lerpf(.26, -.16, c), -.2 + e * .1, -.3 - e * .2); g.rotation = Vector3(-.1 + e * .25, lerpf(-.7, 1.0, c), -.9)
+		cut_ -= dt; var q := clampf(1 - cut_ / .5, 0, 1); var c := smoothstep(.12, .42, q); var e := sin(q * PI); g.position = Vector3(lerpf(.24, -.12, c), -.19 + e * .07, -.3 - e * .16); g.rotation = Vector3(.55 + e * .15, lerpf(-.5, .95, c), -.5)
 	var kn := cut_ > 0; knife.visible = kn; body.visible = not kn; mag.visible = not kn
 	if kn: fl.visible = false
 	supp.visible = not kn and has.has("supp"); grip.visible = not kn and has.has("grip"); red.visible = not kn and k in ["rifle", "smg", "lmg", "dmr"]
 	var m := sin(clampf((R - .15) / .55, 0, 1) * PI) if R > 0 else 0.0; mag.position = Vector3(0, -m * .22, m * .04); var l := lh + Vector3(-m * .02, -m * .18, (-.12 - lh.z) * minf(1, m * 1.6) if m > 0 else 0.0)
-	if kn: l = Vector3(-.34, -.22, -.02)
+	if kn: l = g.transform.affine_inverse() * Vector3(-.3, -.42, -.16)
 	visible = not (d.has("scope") and a > .86) and not hide_it
 	if visible: hands(l, m)
 

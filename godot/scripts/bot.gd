@@ -120,6 +120,9 @@ func update(dt: float) -> void:
 		if gone < 0: s.visible = false
 		return
 	if mode == "car": pos = G.P.pos; s.visible = false; return
+	if not zip.is_empty():      # after the player along the cable, both arms up
+		if down or Zips.slide(self, dt): zip = {}; vel = Vector3.ZERO; fol = .5; path = PackedVector3Array(); pi_ = 0
+		yaw = atan2(-vel.x, -vel.z) if vel.length() > 1 else yaw; place(); s.visible = D < 520; s.pose(dt, 0, 0, false, false, 0, true, 0, D); return
 	if mode == "plane":      # sits in the plane with the player, jumps right after
 		pos = G.P.pos; s.visible = false
 		if G.P.mode == "plane": return
@@ -290,7 +293,7 @@ func shoot(dt: float, T: Person, d: float) -> void:
 	ammo -= 1; loud = G.t; s.kick = 1; burst += 1; cool = 60 / gun.rpm * (1.0 if gun.auto else 1.5)
 	if burst > 4 + randf() * 5: burst = 0; cool += .35 + randf() * .7
 	var me := eye(); var e := T.eye(); var dr := Vector3(e.x - me.x, e.y - .3 - me.y, e.z - me.z).normalized(); var mz := me + dr * .8 - Vector3(0, .12, 0); var mv := Vector2(T.vel.x, T.vel.z).length()
-	var p := (.5 - d / 190) * skill * (.5 if mv > 5 else .72 if mv > 2 else 1.0) * (.85 if T.crouch else 1.0)
+	var p := (.5 - d / 190) * skill * (.5 if mv > 5 else .72 if mv > 2 else 1.0) * (.75 if mv > 12 else 1.0) * (.85 if T.crouch else 1.0)
 	if k == "sniper": p = .42
 	if k == "shotgun": p *= 1.5 if d < 14 else .25
 	var hit := randf() < clampf(p, .04, .8); var end := e if hit else e + Vector3((randf() - .5) * 2.6, (randf() - .3) * 1.7, (randf() - .5) * 2.6); var q := (end - mz).normalized()
@@ -301,7 +304,7 @@ func shoot(dt: float, T: Person, d: float) -> void:
 		if T == G.P and not hit: G.sfx.play("whiz", -6)
 	if hit: G.damage(T, (55 * clampf(1.4 - d / 16, .1, 1) if k == "shotgun" else gun.dmg) * (.5 * G.diff if T == G.P else .4 if friend(G.P) else .15) * (1.5 if randf() < .1 else 1.0), self)
 
-func die(front: bool) -> void: s.die(front); s.chute.visible = false; gone = 14; tgt = null; help_to = null
+func die(front: bool) -> void: s.die(front); s.chute.visible = false; gone = 14; tgt = null; help_to = null; zip = {}
 ## back in the match, by parachute
 func again(p: Vector3) -> void:
 	alive = true; down = false; hp = 100; armor = 50; ammo = gun.mag; rl = 0; meds = 1; nades = 1; smokes = 1; stay = false; cov_t = -9; blind = 0; tgt = null; path = PackedVector3Array(); pi_ = 0; s.rise(); drop(p.x, p.z, p.y); place()

@@ -30,7 +30,7 @@ static func mesh(k: String) -> Mesh:
 		"flash": o = join([[cyl(.042, .042, .15, 6), mat(Color(.2, .22, .25), .35, .7), Vector3(0, .075, 0)], [cyl(.044, .044, .022, 6), mat(Color(.9, .75, .2), .5), Vector3(0, .045, 0)], [cyl(.026, .022, .04), dark, Vector3(0, .17, 0)], [cube(.014, .1, .02), steel, Vector3(.04, .14, 0), Vector3(0, 0, .25)]])
 		"scan": o = join([[cube(.26, .05, .18), dark, Vector3(0, .03, 0)], [cube(.2, .006, .12), mat(Color(.2, .85, .6), .3, 0, 1.6), Vector3(0, .058, 0)], [cyl(.008, .005, .22, 6), steel, Vector3(.1, .16, -.07)]])
 		"knife":      # held like a weapon: the grip near the origin, the blade forward
-			o = join([[cube(.026, .032, .12), dark, Vector3(.034, -.035, .09)], [cube(.05, .014, .012), steel, Vector3(.034, -.035, .024)], [cube(.005, .03, .15), steel, Vector3(.034, -.033, -.055)], [cube(.005, .021, .035), steel, Vector3(.034, -.029, -.146), Vector3(.22, 0, 0)]])
+			o = join([[cube(.026, .032, .12), dark, Vector3(.034, -.035, .09)], [cube(.05, .014, .012), steel, Vector3(.034, -.035, .024)], [cube(.006, .034, .2), steel, Vector3(.034, -.033, -.08)], [cube(.006, .024, .045), steel, Vector3(.034, -.028, -.2), Vector3(.22, 0, 0)]])
 		_: o = load("res://models/p_%s.res" % k)
 	cache[k] = o; return o
 
@@ -43,8 +43,8 @@ func update(dt: float) -> void:
 		c.t += dt; c.puff -= dt
 		if c.t > SMOKE_T: clouds.erase(c); continue
 		if c.puff < 0 and c.t < SMOKE_T - 3.5:
-			var first: bool = c.t < 1.2; c.puff = .035 if first else .16; var a := randf() * TAU; var r := SMOKE_R * sqrt(randf()) * .75; var g := .5 + randf() * .14
-			if c.p.distance_to(G.cam.global_position) < 260: G.fx.part(c.p + Vector3(cos(a) * r * (.2 if first else 1.0), .3 + randf() * 1.9, sin(a) * r * (.2 if first else 1.0)), Vector3(cos(a), .15, sin(a)) * (3.0 if first else .25), 4.2, 2.6, 2.2, Color(g, g, g * 1.02, .82), -.02, 1.6)
+			var first: bool = c.t < 1.2; c.puff = .03 if first else .1; var a := randf() * TAU; var r := SMOKE_R * sqrt(randf()) * .75; var g := .5 + randf() * .14
+			if c.p.distance_to(G.cam.global_position) < 260: G.fx.part(c.p + Vector3(cos(a) * r * (.2 if first else 1.0), .5 + randf() * 2.6, sin(a) * r * (.2 if first else 1.0)), Vector3(cos(a), .15, sin(a)) * (3.0 if first else .25), 4.6, 3.6, 2.4, Color(g, g, g * 1.02, 1.0), -.02, 1.6)
 ## how much of the way between two places lies in smoke, in metres
 func smoke(a: Vector3, b: Vector3) -> float:
 	var s := 0.0
@@ -57,9 +57,9 @@ func smoke(a: Vector3, b: Vector3) -> float:
 	return s
 func hidden(a: Vector3, b: Vector3) -> bool: return not clouds.is_empty() and smoke(a, b) > 1.6
 
-func burst_smoke(p: Vector3) -> void: clouds.append({p = p, t = 0.0, puff = 0.0}); G.sfx.at("chute", p, 0, 90)
+func burst_smoke(p: Vector3) -> void: clouds.append({p = p, t = 0.0, puff = 0.0}); G.sfx.at("hiss", p, 0, 90)
 func burst_flash(p: Vector3, by: Person) -> void:
-	G.fx.part(p, Vector3.ZERO, .12, 5, 3, Color(8, 8, 7, 1), 0, 1); G.sfx.at("boom", p, 0, 260)
+	G.fx.part(p, Vector3.ZERO, .12, 5, 3, Color(8, 8, 7, 1), 0, 1); G.sfx.at("bang", p, 2, 260)
 	for a: Person in G.all:
 		if not a.alive or a.mode != "" or (by != a and by.friend(a)): continue
 		var e := a.eye(); var d := e.distance_to(p)

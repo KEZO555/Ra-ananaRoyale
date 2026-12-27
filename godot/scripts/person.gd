@@ -25,6 +25,7 @@ var downer: Person      # who did it
 var help := 0.0         # how far the help has come, 0 to 1
 var aid_t := -9.0
 var spot_t := -9.0      # when one of the player's side saw this one
+var zip := {}           # on a cable between two roofs
 var blind := 0.0        # until when a flash blinds
 func eye() -> Vector3: return pos + Vector3(0, .55 if down else 1.05 if crouch else 1.6, 0)
 func friend(o: Person) -> bool: return o == self or (team > 0 and o.team == team)
