@@ -127,9 +127,16 @@ func t_prof() -> void:
 	var hl := W.halls.around(P.pos.x, P.pos.z, 120).filter(func(h): return h.plug != null and h.room == null)
 	timed("hall made (beside the game)", 20, func(i): hl[i].made = Halls.Room.new(hl[i]).out())
 	for i in 20: W.halls.on[hl[i]] = true
-	timed("hall placed", 19, func(i): W.halls.show_room(hl[i + 1]))
+	timed("hall placed", 19, func(i): if hl[i + 1].made: W.halls.show_room(hl[i + 1]))
 	timed("halls", 40, func(_i): W.halls.tick = 0; W.halls.update(P.pos, false, .016))
 	var bl: int = W.blocks.keys().filter(func(k): return W.blocks[k].has("halls"))[0]; var tmp := Node3D.new(); add_child(tmp); timed("door frames of a block", 5, func(_i): W.halls.dress(tmp, W.blocks[bl].halls))
+	var bk: int = -1
+	for k in W.blocks: if W.blocks[k].has("halls"): if bk < 0 or W.blocks[k].solid.size() > W.blocks[bk].solid.size(): bk = k
+	var ps: PackedScene = load("res://city/cells/%d.scn" % bk); var dr: Resource = load("res://city/halls/%d.res" % bk); var es := []
+	timed("block made (beside the game)", 9, func(_i): var e := {scene = ps, doors = dr}; World.make(e); es.append(e))
+	timed("block placed", 5, func(_i): W.drop(bk); W.place(bk, es.pop_back().n, dr))
+	timed("  of it, clearing", 5, func(_i): W.clear(es[0].n)); timed("  of it, frames", 5, func(_i): W.halls.dress(tmp, W.blocks[bk].halls)); timed("  of it, shapes", 5, func(_i): W.ph.remove_list(W.ph.add_list(es[0].n.get_meta("solid"))))
+	for e in es: e.n.free()
 	timed("loot layout", 20, func(_i): upd_loot(); upd_rides())
 	print("loot ", loot.size())
 func t_sights() -> void:
@@ -171,7 +178,9 @@ func t_halls() -> void:
 	ok("bots go in and out", got >= tried * .75 and tried > 3, "%d of %d" % [got, tried])
 	var gl := 0; spot_left.clear(); await run(2.0); for l in loot: if l.spot >= indoor: gl += 1
 	ok("loot indoors", gl > 3, gl)
-	for h: Halls.Hall in H.on.keys(): if h.task < 0: H.forget(h)
+	for h: Halls.Hall in H.on.keys():
+		if h.task >= 0: WorkerThreadPool.wait_for_task_completion(h.task); h.task = -1      # still being made
+		H.forget(h)
 	ok("rooms put away", H.on.is_empty(), H.on.size())
 ## pictures of one hall of each kind: from the street, from the door, from the back
 func t_hallpics() -> void:
@@ -184,3 +193,67 @@ func t_hallpics() -> void:
 			for v in [["a", h.on(h.c + 1.5, 6.5, 1.7), h.on(h.c, -1, 1.3)], ["b", h.on(h.c, -.3, 1.65), h.on((h.r0 + h.r1) / 2, -h.D, 1.0)], ["c", h.on(h.r0 + .6, -h.D + .1, 1.9), h.on(h.r1, -.6, .9)]]: cam.position = v[1]; cam.look_at(v[2]); cam.fov = 78; await shot("hall%d%s" % [h.kind, v[0]])
 			set_process(true); await frames(1)
 	ok("pictures", done.size() == 4, done.keys())
+
+## stairs: walks up to the roof and down again on foot, runs against the low wall, sends bots up
+func follow(l: PackedVector3Array, sec: float) -> bool:
+	keys[KEY_W] = true; var ok_ := true
+	for e in l:
+		var s := 0.0
+		while Vector2(e.x - P.pos.x, e.z - P.pos.z).length() > .3 and s < sec: var d := e - P.pos; P.yaw = atan2(-d.x, -d.z); s += await run(.033)
+		if s >= sec: ok_ = false; break
+	keys[KEY_W] = false; await run(.1); return ok_
+func t_stairs() -> void:
+	await arena(); var R := RandomNumberGenerator.new(); R.seed = 3; var H := W.halls; var bad := {}; var n := 0; var seen := [0, 0, 0, 0]; var t0_ := Time.get_ticks_msec(); var all := H.list.filter(func(h): return h.st != null); var hole := 0
+	for h: Halls.Hall in all: for s: Phys.Solid in W.ph.near(h.corner(1, 1).x, h.corner(1, 1).y): if s.lid and s.house and s.p.size() == h.p.size() + 8 and Ter.tris(s.p).is_empty(): hole += 1
+	ok("stairs", all.size() > 2000, all.size()); ok("roof shapes", hole == 0, hole)
+	var pub := all.filter(func(h): return h.kind == 3)
+	for c in [Vector2(420, 285), Vector2(-900, -400), Vector2(-300, 500), Vector2(900, -300), pub[0].door(), pub[pub.size() / 2].door(), pub[-1].door()]:
+		await place(c.x, c.y); var l := H.around(c.x, c.y, 170).filter(func(h): return h.plug != null and h.st != null and (n < 32 or h.kind == 3))
+		for q in 8:
+			if l.is_empty() or Time.get_ticks_msec() - t0_ > 45000: break
+			var h: Halls.Hall = l.pop_at(R.randi() % l.size()); H.now(h); n += 1; seen[h.kind] += 1; var name_ := "%d kind %d H %.1f door %.0f %.0f" % [h.i, h.kind, h.H, h.door().x, h.door().y]; var w := h.way(); P.hp = 100; P.pos = w[0]; P.vel = Vector3.ZERO; P.on = true; P.crouch = false
+			var l1 := w.duplicate(); l1.append_array(h.up())
+			if not await follow(l1, 5): bad[name_] = "stuck going up at %.1f, x %.1f d %.1f" % [P.pos.y - Ter.H(P.pos.x, P.pos.z), (Vector2(P.pos.x, P.pos.z) - h.corner(0, 0)).dot(h.st.u), (Vector2(P.pos.x, P.pos.z) - h.corner(0, 0)).dot(h.st.n)]; continue
+			if not h.over(P.pos): bad[name_] = "not on the roof, %.1f" % (P.pos.y - Ter.H(P.pos.x, P.pos.z)); continue
+			var r := P.pos
+			for a in 6:      # the low wall holds; so does the stair head
+				P.pos = r; P.vel = Vector3.ZERO; P.on = true; P.yaw = a * TAU / 6 + .3; keys[KEY_W] = true; await run(2.5); keys[KEY_W] = false
+				if not h.over(P.pos) and not h.shaft(P.pos.x, P.pos.z): bad[name_] = "fell off the roof"; break
+			var e := h.on(h.c, -1.2, h.H + 1.66); var f := h.on(h.c, 14, h.H - 6)
+			var lo := h.on(h.c, -1.2, h.H + .6)
+			if W.ray(lo, Vector3(h.n.x, 0, h.n.y), 3).is_empty(): bad[name_] = "the low wall stops no bullet"
+			var over_ := W.ray(e, (f - e).normalized(), 3); if over_ and over_.t < 2: bad[name_] = "cannot see down, %.1f" % over_.t
+			var mid := h.sp(.7, 2.5, h.st.r * .5 + 1); var v := W.ray(mid, Vector3.UP, 60); if v.is_empty() or v.t > 2 * h.st.r + .5: bad[name_] = "a bullet goes up through the stairs"
+			P.pos = r; P.vel = Vector3.ZERO; P.on = true; var l2 := h.down(r); l2.append(w[2]); l2.append(w[0])
+			if not await follow(l2, 5): bad[name_] = "stuck going down at %.1f" % (P.pos.y - Ter.H(P.pos.x, P.pos.z)); continue
+			if absf(P.pos.y - Ter.H(P.pos.x, P.pos.z)) > .4 or P.hp < 100: bad[name_] = "came out at %.1f, health %d" % [P.pos.y - Ter.H(P.pos.x, P.pos.z), P.hp]
+	for k in bad: print("     ", k, ": ", bad[k])
+	ok("up and down", n > 25 and bad.is_empty(), "%d buildings %s, %d bad" % [n, seen, bad.size()])
+	var gl := 0; spot_left.clear(); spot_used.clear(); var c := all[0] as Halls.Hall
+	for h: Halls.Hall in all: if h.door().distance_to(Vector2(420, 285)) < c.door().distance_to(Vector2(420, 285)): c = h
+	await place(c.door().x, c.door().y); await run(3); for l in loot: if l.spot >= attic: gl += 1; if absf(l.pos.y - Ter.H(l.pos.x, l.pos.z) - lofts[l.spot - attic]) > .3: gl -= 1000
+	ok("loot on roofs", gl > 1, gl)
+func t_roofbots() -> void:
+	await arena(); var H := W.halls; var b := bots[0]; var up := 0; var dn := 0; var tried := 0; var t0_ := Time.get_ticks_msec()
+	for h: Halls.Hall in H.around(420, 285, 170):
+		var w := h.way(); var s := W.nodes[W.nearest(w[0].x, w[0].z)]
+		if tried >= 10 or Time.get_ticks_msec() - t0_ > 45000 or h.st == null or h.plug == null or s.distance_to(w[0]) > 40 or not W.los(s + Vector3(0, .7, 0), w[0] + Vector3(0, .7, 0)): continue
+		tried += 1; b.pos = s; b.vel = Vector3.ZERO; b.tgt = null; b.alive = true; b.mode = ""; b.zone = zone.i; b.stuck = 0; b.jam = 0; b.wait = 999; var q := h.post(); P.pos = w[0] + (w[0] - w[1]) * 8; P.pos.y = Ter.H(P.pos.x, P.pos.z)
+		b.go(q.x, q.y, Ter.H(q.x, q.y) + h.H); await run(75, func(): return h.over(b.pos) and Vector2(b.pos.x, b.pos.z).distance_to(q) < 1)
+		if h.over(b.pos): up += 1
+		else: print("     up: ", h.i, " H ", h.H, " at ", b.pos.y - Ter.H(b.pos.x, b.pos.z), " point ", b.pi_, " of ", b.path.size()); continue
+		b.go(s.x, s.z); await run(75, func(): return b.pos.distance_to(s) < 3)
+		if b.pos.distance_to(s) < 6: dn += 1
+		else: print("     down: ", h.i, " H ", h.H, " at ", b.pos.y - Ter.H(b.pos.x, b.pos.z), " point ", b.pi_, " of ", b.path.size())
+	ok("bots go up", tried > 3 and up >= tried * .9, "%d of %d" % [up, tried]); ok("bots come down", dn >= up * .9, "%d of %d" % [dn, up])
+func t_stairpics() -> void:
+	RenderingServer.render_loop_enabled = false      # only the last frames before a picture are drawn; needs --fixed-fps 60
+	await arena(); vm.visible = false; hud.root.visible = false; var done := {}
+	for h: Halls.Hall in W.halls.around(420, 285, 170):
+		if h.plug == null or h.st == null or done.has(h.kind) or h.H < 9: continue
+		done[h.kind] = true; W.halls.now(h); set_process(false); var R := h.st.r
+		var l := [["1room", h.on(h.c, -.6, 1.65), h.sp(1.6, 5, 1.2)], ["2flight", h.sp(1.9, 4.5, 1.65), h.sp(.5, 1.5, 1.6)], ["3turn", h.sp(.6, .7, R + 1.65), h.sp(2.2, 4, 2 * R + .6)], ["4out", h.sp(2, 3.0, h.H - .5 * R + 1.65), h.sp(2, 6, h.H + 1.3)], ["5head", h.sp(5, 6.6, h.H + 1.65), h.sp(1.3, 4, h.H + 1)], ["6view", h.on(h.c, -1.1, h.H + 1.66), h.on(h.c + 4, 14, h.H * .5)]]
+		if h.kind == 0: l = [l[0], l[4]]
+		for v in l: P.pos = v[1]; cam.position = v[1]; cam.look_at(v[2]); cam.fov = 78; W.halls.tick = 0; W.halls.update(cam.position, false, .2); W.near_models(cam.position, false); await frames(2); RenderingServer.render_loop_enabled = true; await shot("st%d_%s" % [h.kind, v[0]]); RenderingServer.render_loop_enabled = false
+		set_process(true); await frames(1)
+	ok("pictures", done.size() > 1, done.keys())

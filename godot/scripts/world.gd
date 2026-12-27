@@ -15,6 +15,7 @@ var q := "high"
 var reach := 240.0
 var blocks := {}          # number -> loaded block
 var wanted := {}          # number -> being read
+var making := {}          # number -> read, and being put together beside the game
 var have := {}            # numbers that have a block at all
 var far := {}             # number -> things of the light copy
 var version := 0
@@ -161,7 +162,7 @@ func hood(x: float, z: float) -> String:
 	var k := hood_at(x, z)
 	return D.hoods[k - 1].n if k else ""
 func free_at(x: float, z: float, m := 1.0) -> bool: return not ph.in_house(x, z, m)
-func open_at(x: float, z: float, m := .3) -> bool: return free_at(x, z, m) or halls.hall(x, z, m) != null      # out of doors, or on the floor of an entrance hall
+func open_at(x: float, z: float, m := .3) -> bool: return free_at(x, z, m) or halls.clear_at(x, z, m)      # out of doors, or on the floor of an entrance hall
 
 # ---------- shots and sight
 var rq := PhysicsRayQueryParameters3D.new()
@@ -188,26 +189,53 @@ func stream(x: float, z: float) -> int:
 	for j in range(maxi(0, b - r), mini(ncz, b + r + 1)):
 		for i in range(maxi(0, a - r), mini(ncx, a + r + 1)):
 			var k := j * ncx + i
-			if have.has(k) and not blocks.has(k):
+			if have.has(k) and not blocks.has(k):      # one that is being made counts as missing
 				var d := rect(k, x, z)
-				if d < reach: left += 1; if not wanted.has(k): l.append([d, k])
+				if d < reach: left += 1; if not wanted.has(k) and not making.has(k): l.append([d, k])
 	l.sort()
 	for e in l:
 		if wanted.size() >= 8: break
 		ResourceLoader.load_threaded_request("res://city/cells/%d.scn" % e[1], "", false, ResourceLoader.CACHE_MODE_IGNORE); wanted[e[1]] = true
 		if cut.has(e[1]): ResourceLoader.load_threaded_request("res://city/halls/%d.res" % e[1], "", false, ResourceLoader.CACHE_MODE_IGNORE)
+	for k in making.keys():
+		var e: Dictionary = making[k]
+		if not WorkerThreadPool.is_task_completed(e.task): continue
+		WorkerThreadPool.wait_for_task_completion(e.task); making.erase(k); place(k, e.n, e.doors); break   # one a frame
 	for k in wanted.keys():
 		var p := "res://city/cells/%d.scn" % k; var s := ResourceLoader.load_threaded_get_status(p)
 		var p2 := "res://city/halls/%d.res" % k
 		if s == ResourceLoader.THREAD_LOAD_IN_PROGRESS or (cut.has(k) and ResourceLoader.load_threaded_get_status(p2) == ResourceLoader.THREAD_LOAD_IN_PROGRESS): continue
 		wanted.erase(k)
-		if s == ResourceLoader.THREAD_LOAD_LOADED: place(k, ResourceLoader.load_threaded_get(p), ResourceLoader.load_threaded_get(p2) if cut.has(k) else null); break   # one a frame
+		if s == ResourceLoader.THREAD_LOAD_LOADED:
+			var e := {scene = ResourceLoader.load_threaded_get(p), doors = ResourceLoader.load_threaded_get(p2) if cut.has(k) else null}
+			e.task = WorkerThreadPool.add_task(func(): make(e)); making[k] = e
 	return left
 
-func place(k: int, s: PackedScene, doors: Resource) -> void:
-	var n: Node3D = s.instantiate(); var b := {"n": n, "items": []}; b.solid = ph.add_list(n.get_meta("solid", PackedFloat32Array())); add_child(n); blocks[k] = b
+## "gone" of a hall file: number of the solid shape, where its triangles start, 1 for an old stair head
+## the slow part, away from the main thread: the block's things, and its triangles without what stood where stairs come out
+static func make(e: Dictionary) -> void:
+	var n: Node3D = e.scene.instantiate(); e.n = n; e.scene = null
+	var g: PackedInt32Array = e.doors.get_meta("gone", PackedInt32Array()) if e.doors else PackedInt32Array()
+	if g.is_empty(): return
+	var l: PackedFloat32Array = n.get_meta("solid"); var l2 := PackedFloat32Array(); var gone := {}; var box := {}; var heat := {}; var i0 := 0; var k := 0; var from := 0
+	for i in range(0, g.size(), 3): gone[g[i]] = g[i + 2]
+	while i0 < l.size():
+		var i1 := i0 + 4 + int(l[i0]) * 2
+		if gone.has(k): l2.append_array(l.slice(from, i0)); from = i1; var q := Vector2(l[i0 + 4] + l[i0 + 8], l[i0 + 5] + l[i0 + 9]) / 2; (box if gone[k] else heat)[Vector2i((q * 4).round())] = q
+		i0 = i1; k += 1
+	l2.append_array(l.slice(from)); n.set_meta("solid", l2); n.set_meta("box", box); n.set_meta("heat", heat)
+	var c: CollisionShape3D = n.get_node("Solid/Shape"); var f: PackedVector3Array = c.shape.get_faces(); var f2 := PackedVector3Array(); var at := 0; var starts := []
+	for i in range(1, g.size(), 3): starts.append(g[i])
+	starts.sort()
+	for i in starts: f2.append_array(f.slice(at, i)); at = i + 30
+	f2.append_array(f.slice(at)); var s := ConcavePolygonShape3D.new(); s.backface_collision = true; s.set_faces(f2); c.shape = s
+func _exit_tree() -> void:
+	for e in making.values(): WorkerThreadPool.wait_for_task_completion(e.task); e.n.free()
+
+func place(k: int, n: Node3D, doors: Resource) -> void:
+	var b := {"n": n, "items": []}; b.solid = ph.add_list(n.get_meta("solid", PackedFloat32Array())); add_child(n); blocks[k] = b
 	if doors:
-		var w: Dictionary = doors.get_meta("walls"); b.halls = doors.get_meta("halls"); halls.dress(n, b.halls)
+		var w: Dictionary = doors.get_meta("walls"); b.halls = doors.get_meta("halls"); halls.dress(n, b.halls, clear(n))
 		for m in w: n.get_node(m).mesh = w[m]
 	for c in n.get_children():
 		if c is MultiMeshInstance3D and c.name.trim_prefix("s_") in LOD:
@@ -215,6 +243,19 @@ func place(k: int, s: PackedScene, doors: Resource) -> void:
 			for i in m.instance_count: b.items.append([kind, m, i, m.get_instance_transform(i), m.get_instance_custom_data(i)])
 	for c in far.get(k, []): c.visible = false
 	near_at.x = 1e9; version += 1
+
+## takes away what stood on a roof where the stairs come out. Returns the colours of the old stair heads
+func clear(n: Node3D) -> Dictionary:
+	var o := {}; var box: Dictionary = n.get_meta("box", {}); var heat: Dictionary = n.get_meta("heat", {})
+	for e in [["box_plain", box], ["s_solar", heat]]:
+		if e[1].is_empty() or not n.has_node(e[0]): continue
+		var m: MultiMesh = n.get_node(e[0]).multimesh
+		for i in m.instance_count:
+			var t := m.get_instance_transform(i); var c: Vector2 = e[1].get(Vector2i(roundi(t.origin.x * 4), roundi(t.origin.z * 4)), Vector2(1e9, 0))
+			if absf(c.x - t.origin.x) > .06 or absf(c.y - t.origin.z) > .06 or (e[1] == box and absf(t.basis.y.length() - 1.25) > .02): continue
+			m.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 1e-5), t.origin))
+			if e[1] == box: var k := m.get_instance_color(i); o[c] = Color(k.r * k.r * 4, k.g * k.g * 4, k.b * k.b * 4)
+	return o
 
 func drop(k: int) -> void:
 	var b: Dictionary = blocks[k]; ph.remove_list(b.solid); if b.has("halls"): halls.undress(b.halls)

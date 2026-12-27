@@ -39,11 +39,18 @@ static func faces(i0: int, j0: int, n: int) -> PackedVector3Array:
 static func pt(i: int, j: int) -> Vector3:
 	return Vector3(X0 + i * S, h[mini(j, NZ - 1) * NX + mini(i, NX - 1)], Z0 + j * S)
 
+## corners of the triangles of a flat shape. Measured from its first corner: far from the middle of the map small shapes would get none
+static func tris(p: PackedVector2Array) -> PackedInt32Array:
+	var o := PackedVector2Array()
+	for q in p: o.append(q - p[0])
+	return Geometry2D.triangulate_polygon(o)
+
 ## Walls and tops of upright shapes, for shots and sight. l: corners, bottom, top, kind, then the corners
-static func prisms(l: PackedFloat32Array) -> PackedVector3Array:
+static func prisms(l: PackedFloat32Array, core := false) -> PackedVector3Array:
 	var o := PackedVector3Array(); var i := 0
 	while i < l.size():
-		var n := int(l[i]); var y0 := l[i + 1]; var y1 := l[i + 2]; i += 4
+		var n := int(l[i]); var y0 := l[i + 1]; var y1 := l[i + 2]; var kd := int(l[i + 3]); i += 4
+		if kd == 6 or (kd == 8 and not core): i += n * 2; continue      # stairs are made with the room
 		var p := PackedVector2Array()
 		for k in n: p.append(Vector2(l[i + k * 2], l[i + k * 2 + 1]))
 		i += n * 2
@@ -54,7 +61,8 @@ static func prisms(l: PackedFloat32Array) -> PackedVector3Array:
 			var A := Vector3(a.x, g[k] + y0, a.y); var B := Vector3(b.x, g[m] + y0, b.y)
 			var C := Vector3(b.x, g[m] + y1, b.y); var D := Vector3(a.x, g[k] + y1, a.y)
 			o.append_array([A, C, B, A, D, C])
-		var t := Geometry2D.triangulate_polygon(p)
+		if kd == 7: continue
+		var t := tris(p)
 		for k in t: o.append(Vector3(p[k].x, g[k] + y1, p[k].y))
 		if y0 > 0.0: for k in t: o.append(Vector3(p[k].x, g[k] + y0, p[k].y))      # a ceiling, the underside of a shelf
 	return o

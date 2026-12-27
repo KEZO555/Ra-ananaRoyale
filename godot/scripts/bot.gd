@@ -38,20 +38,31 @@ func _init(g: Game, i: int) -> void:
 	k = ["pistol", "smg", "rifle", "smg", "rifle", "shotgun", "lmg", "dmr"][randi() % 8]; gun = Guns.GUNS[k]; ammo = gun.mag; s.arm(k)
 
 func drop(x: float, z: float, y: float) -> void: pos = Vector3(x, y, z); mode = "drop"
-func go(x: float, z: float) -> void:
-	var H := G.W.halls; var a := H.hall(pos.x, pos.z); var b := H.hall(x, z); pi_ = 0; off = (randf() - .5) * 5; t0 = 0
-	if a and a == b: path = [Vector3(x, pos.y, z)]; t0 = 1; t1 = 1; return
+## y: how high the place is, when it is not on the ground
+func go(x: float, z: float, y := -1e9) -> void:
+	var H := G.W.halls; var gr := Ter.H(x, z); var to := Vector3(x, maxf(y, gr), z); var a := H.home(pos); var b := H.home(to); pi_ = 0; off = (randf() - .5) * 5; t0 = 0
+	var top := b != null and b.st != null and to.y - gr > 1
+	if a and a == b:
+		path = PackedVector3Array()
+		if not top: path = a.down(pos)
+		elif not a.over(pos): path = a.climb(pos); path.append_array(a.past(to))
+		path.append(to); t0 = path.size(); t1 = t0; return
 	var p := G.W.path(G.W.nearest(pos.x, pos.z), G.W.nearest(x, z)); path = PackedVector3Array()
-	if a: path = a.way(); path.reverse(); t0 = path.size()
+	if a: var o := a.way(); o.reverse(); path = a.down(pos); path.append_array(o); t0 = path.size()
 	path.append_array(p); t1 = path.size()
-	if b: path.append_array(b.way()); path.append(Vector3(x, p[-1].y if p.size() else pos.y, z))
+	if b:
+		path.append_array(b.way())
+		if top: path.append_array(b.up()); path.append_array(b.past(to))
+		path.append(to)
 ## somewhere to look around: now and then an entrance hall whose door can be reached from the street
 func wander(x: float, z: float) -> void:
 	if randf() < .35:
 		var l := G.W.halls.around(x, z, 20)
 		if l.size():
 			var h: Halls.Hall = l.pick_random(); var d := h.way()[0]; var n := G.W.nodes[G.W.nearest(d.x, d.z)]
-			if n.distance_to(d) < 40 and G.W.los(n + Vector3(0, .7, 0), d + Vector3(0, .7, 0)): var q := h.spot(); go(q.x, q.y); return
+			if n.distance_to(d) < 40 and G.W.los(n + Vector3(0, .7, 0), d + Vector3(0, .7, 0)): 
+				if h.st and randf() < .35: var r := h.post(); go(r.x, r.y, Ter.H(r.x, r.y) + h.H); wait = 12 + randf() * 25; return      # keeps watch from the roof
+				var q := h.spot(); go(q.x, q.y); return
 	go(x, z)
 func place() -> void: s.position = pos; s.rotation.y = yaw
 
@@ -82,7 +93,7 @@ func update(dt: float) -> void:
 		if vis:
 			react -= dt
 			if react < 0 and absf(turn(yaw, ty)) < .2: shoot(dt, T, d)
-		elif G.t - seen > 2.5: tgt = null; go(T.pos.x, T.pos.z)
+		elif G.t - seen > 2.5: tgt = null; go(T.pos.x, T.pos.z, T.pos.y)
 	else:
 		crouch = false; var z := G.zone; var dc := Vector2(pos.x - z.x, pos.z - z.z).length(); var dn := Vector2(pos.x - z.nx, pos.z - z.nz).length(); var out: bool = dc > z.r - 6; var nout: bool = dn > z.nr * .85; var zi: float = z.i + (.5 if out else 0.0)
 		if (out or nout) and zone != zi: zone = zi; var a := randf() * TAU; var q: float = z.nr * .6 * sqrt(randf()); go(z.nx + cos(a) * q, z.nz + sin(a) * q)
@@ -94,7 +105,7 @@ func update(dt: float) -> void:
 			var door := pi_ < t0 or pi_ >= t1
 			if pi_ + 1 < path.size() and not door: var nx := path[pi_ + 1]; var L := maxf(.01, Vector2(nx.x - n.x, nx.z - n.z).length()); tx -= (nx.z - n.z) / L * off; tz += (nx.x - n.x) / L * off
 			var dx := tx - pos.x; var dz := tz - pos.z; var d := sqrt(dx * dx + dz * dz)
-			if d < (.6 if door else 2.2): pi_ += 1
+			if d < (.45 if door else 2.2): pi_ += 1
 			else: mx = dx / d; mz = dz / d; sp = 3.0 if door else 6.6 if out or (nout and z.r < 600) or G.t < rush else 4.6; yaw += clampf(turn(yaw, atan2(-dx, -dz)), -dt * 5, dt * 5)
 		pitch = Soldier.damp(pitch, 0, 5, dt)
 		if ammo < gun.mag and rl <= 0: rl = gun.rel
@@ -121,12 +132,13 @@ func update(dt: float) -> void:
 			if not crouch and v > 1.5 and d < 34: trod = G.t; if d < 30: G.sfx.at("step%d" % (randi() % 4), pos, (2.0 if v > 5 else -3.0), 34)
 	stuck += dt
 	if stuck > 1.1:
-		if sp > 3 and pos.distance_to(last) < .7:
+		if sp > 2.9 and pos.distance_to(last) < .7:
 			jam += 1
 			if jam > 4 and D > 45: pos = W.nodes[W.nearest(pos.x, pos.z)]; path = PackedVector3Array(); pi_ = 0; zone = -1; jam = 0
-			off = (randf() - .5) * 7; pos.x += (randf() - .5) * .8; pos.z += (randf() - .5) * .8
-			if path.size() - pi_ > 1 and randf() < .5: pi_ += 1
-		elif sp > 3: jam = 0
+			if not (pi_ < t0 or pi_ >= t1): off = (randf() - .5) * 7
+			pos.x += (randf() - .5) * .8; pos.z += (randf() - .5) * .8
+			if path.size() - pi_ > 1 and pi_ >= t0 and pi_ < t1 and randf() < .5: pi_ += 1
+		elif sp > 2.9: jam = 0
 		last = pos; stuck = 0
 	place(); s.visible = D < 520
 	if D < 200 and (D < 12 or G.cam.is_position_in_frustum(pos + Vector3(0, 1, 0)) or G.cam.is_position_in_frustum(pos + Vector3(0, 1, 0) + G.cam.global_basis.x * (-2.0 if (pos - G.cam.position).dot(G.cam.global_basis.x) > 0 else 2.0))): s.pose(dt, v, turn(yaw, atan2(-vel.x, -vel.z)), crouch, aim, pitch, false, 1 - rl / gun.rel if rl > 0 else 0.0, D)

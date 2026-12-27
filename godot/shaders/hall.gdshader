@@ -19,5 +19,6 @@ void fragment() {
 	else if (kind == 8) { vec2 u = UV / .3; c *= mix(.92, 1.06, h2(floor(u))) * (1. - .3 * joint(u, .012)); r = .3; }
 	ALBEDO = c; ROUGHNESS = r; METALLIC = m; SPECULAR = .4;
 	AO = .55; // the sky does not light a room as it lights the street
+	EMISSION = c * .11; // light thrown back by the other walls: the lamps only light what faces them
 	if (kind == 4) { EMISSION = vc * 2.2; }
 }

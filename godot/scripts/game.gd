@@ -95,6 +95,8 @@ func _ready() -> void:
 	await W.build(Config.q)
 	stops = W.D.stops; hud.ready_map(); indoor = W.spots.size()
 	for h in W.halls.list: W.spots.append(h.spot())
+	attic = W.spots.size()
+	for h in W.halls.list: if h.st: W.spots.append(h.loft()); lofts.append(h.H)
 	for i in range(0, W.spots.size()): SG.get_or_add(Vector2i(floori(W.spots[i].x / 60), floori(W.spots[i].y / 60)), []).append(i)
 	for i in W.main: if (i * 2654435761 & 0xffffffff) % 1000 < 22: var n := W.nodes[i]; NG.get_or_add(Vector2i(floori(n.x / RS), floori(n.z / RS)), []).append(i)
 	plane = Node3D.new(); add_child(plane); var b := MeshInstance3D.new(); b.mesh = load("res://models/plane.res"); plane.add_child(b); plane.visible = false
@@ -139,6 +141,8 @@ static var beam_mesh: Mesh
 static var ring_mats := []
 static var beam_mats := []
 var SG := {}
+var attic := 0            # and from this one on roofs with stairs, so high
+var lofts := PackedFloat32Array()
 var indoor := 0           # places from this number on are in entrance halls
 var spot_left := {}
 var spot_used := {}
@@ -180,13 +184,18 @@ static func pick_rare(r: float, b := 0) -> int: return mini(4, b + (0 if r < .46
 
 ## what waits beside the way in of each building and in its entrance hall: the same dice for the whole match, laid out only near the player
 func layout(i: int) -> void:
-	var s := W.spots[i]; var r := RandomNumberGenerator.new(); r.seed = seed_ * 7919 + i * 31; r.randf(); var y := W.ph.ground(s.x, s.y, Ter.H(s.x, s.y) + .3, .6); spot_left[i] = []
+	var s := W.spots[i]; var r := RandomNumberGenerator.new(); r.seed = seed_ * 7919 + i * 31; r.randf(); var y := W.ph.ground(s.x, s.y, Ter.H(s.x, s.y) + .3 + (lofts[i - attic] if i >= attic else 0.0), .6); spot_left[i] = []
 	var a := func(k: String, o := {}, d := 0.0, tt := 0.0) -> void:
 		var x := s.x + cos(tt) * d; var z := s.y + sin(tt) * d
 		if d > 0 and not W.open_at(x, z, .3): return
 		o.spot = i; spot_left[i].append(add_loot(k, Vector3(x, W.ph.ground(x, z, y + .3, .6), z), o))
 	var u := r.randf()
 	if r.randf() < (.4 if i < indoor else .25): return
+	if i >= attic:      # worth the climb: something for long distances, or a chest
+		if u < .35: return
+		if u < .6: a.call("chest")
+		else: a.call("gun", {gun = Guns.make(["dmr", "dmr", "sniper", "lmg"][r.randi() % 4], pick_rare(r.randf(), 1)), fresh = true}); a.call("ammo", {}, .85, r.randf() * 6)
+		spot_n[i] = spot_left[i].size(); return
 	if i >= indoor and u > .27 and u < .4: u = .2      # more chests indoors
 	if u < .09: a.call("bench", {yaw = 0.0})
 	elif u < .27: a.call("chest")
@@ -444,7 +453,7 @@ func near() -> Loot:
 		var dx := l.pos.x - P.pos.x; var dz := l.pos.z - P.pos.z
 		if absf(dx) > 4 or absf(dz) > 4: continue
 		var d := sqrt(dx * dx + dz * dz) - (dx * fx_ + dz * fz) * .25
-		if d < m and absf(l.pos.y - P.pos.y) < 1.6 and W.halls.hall(l.pos.x, l.pos.z) == W.halls.hall(P.pos.x, P.pos.z): m = d; b = l      # not through a wall
+		if d < m and absf(l.pos.y - P.pos.y) < 1.6 and W.halls.hall_y(l.pos) == W.halls.hall_y(P.pos): m = d; b = l      # not through a wall
 	return b
 func pick() -> void:
 	if not P.ride.is_empty(): dismount(); return
@@ -710,8 +719,8 @@ func step(dt: float) -> void:
 			for b in bots:
 				var d := b.pos.distance_to(P.pos)
 				if not (b.alive and b.mode == "" and b.tgt == null and d > 45 and d < (200 if n else 340) and n < 2): continue
-				n += 1; b.rush = t + 25; var a := randf() * TAU; var r := 0.0 if W.halls.hall(P.pos.x, P.pos.z) and randf() < .5 else 18.0      # an entrance hall is no hiding place
-				b.go(P.pos.x + cos(a) * r, P.pos.z + sin(a) * r)
+				n += 1; b.rush = t + 25; var a := randf() * TAU; var r := 0.0 if W.halls.home(P.pos) and randf() < .5 else 18.0      # neither an entrance hall nor a roof is a hiding place
+				b.go(P.pos.x + cos(a) * r, P.pos.z + sin(a) * r, P.pos.y if r == 0 else -1e9)
 	gas.visible = not tour
 
 func upd_later() -> void:

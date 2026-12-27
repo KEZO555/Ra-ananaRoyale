@@ -3,6 +3,7 @@ extends SceneTree
 ##   godot --headless --path godot --script tools/halls.gd -- cut <from> <to>     city/halls/<block>.res: the cut walls and the block's halls
 ##   godot --headless --path godot --script tools/halls.gd -- join                data/halls.bin: all halls, for walking and shooting
 ## Needs public/city.json of the web project (what kind of building). Run again after build.gd cells / far.
+## Where the hall has stairs (Halls.tall) the roof gets a hole too, and what stands around it is listed in "gone": shape, its first triangle corner, 1 for an old stair head
 ## A hall is N numbers: corner of the wall it starts from (house, edge), place of the door along it, half its width, room from, to, depth, height, kind, dice
 const N := 10
 const CELL := 180.0
@@ -77,20 +78,21 @@ func flat_tris(T: Array, a: Vector2, u: Vector2, n: Vector2, len_: float) -> Arr
 func block(i: int) -> int:
 	var mine := hs.filter(func(h): return h.cell == i); var p := "res://city/cells/%d.scn" % i; var f := "res://city/halls/%d.res" % i
 	if mine.is_empty() or not ResourceLoader.exists(p): return 0
-	need(i); var root_: Node = load(p).instantiate(); var T := []; var L := PackedFloat32Array()
+	need(i); var root_: Node = load(p).instantiate(); var T := []; var Rf := []; var gone := PackedInt32Array(); var sol: PackedFloat32Array = root_.get_meta("solid", PackedFloat32Array()); var fs: PackedVector3Array = root_.get_node("Solid/Shape").shape.get_faces() if root_.has_node("Solid/Shape") else PackedVector3Array(); var L := PackedFloat32Array()
 	for c in root_.get_children():
-		if c is MeshInstance3D and str(c.name) in WALLS: var A: Array = c.mesh.surface_get_arrays(0); T.append({name = str(c.name), A = A, v = A[Mesh.ARRAY_VERTEX], ix = A[Mesh.ARRAY_INDEX], mat = c.mesh.surface_get_material(0), cut = false})
+		if c is MeshInstance3D and (str(c.name) in WALLS or c.name == "roof"): var A: Array = c.mesh.surface_get_arrays(0); (Rf if c.name == "roof" else T).append({name = str(c.name), A = A, v = A[Mesh.ARRAY_VERTEX], ix = A[Mesh.ARRAY_INDEX], mat = c.mesh.surface_get_material(0), cut = false})
 	for h in mine:
 		var r := find(h, T)
 		if r.is_empty(): continue
 		L.append_array([h.i, r.e, r.c, r.h, r.r0, r.r1, r.D, r.hc, r.kind, h.i % 997]); cut(T, r)
+		if Halls.tall(r.kind, r.r1 - r.r0, r.D, h.s.y1, h.s.hip > 0): hole(Rf, r, h.s); gone.append_array(clear(sol, fs, r, h.s))
 	root_.free()
 	if L.is_empty(): return 0
 	var o := Resource.new(); var M := {}
-	for e in T:
+	for e in T + Rf:
 		if not e.cut: continue
 		e.A[Mesh.ARRAY_INDEX] = e.ix; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, tidy(e.A)); m.surface_set_material(0, e.mat); M[e.name] = m
-	o.set_meta("walls", M); o.set_meta("halls", L); DirAccess.make_dir_recursive_absolute("res://city/halls"); var err := ResourceSaver.save(o, f, ResourceSaver.FLAG_COMPRESS)
+	o.set_meta("walls", M); o.set_meta("halls", L); o.set_meta("gone", gone); DirAccess.make_dir_recursive_absolute("res://city/halls"); var err := ResourceSaver.save(o, f, ResourceSaver.FLAG_COMPRESS)
 	if err: push_error("%s: %d" % [f, err])
 	return L.size() / N
 
@@ -165,17 +167,53 @@ func cut(T: Array, r: Dictionary) -> void:
 				P.append(ix[t + k]); S.append(Vector2(x, q.y - lerpf(h0, h1, (x - s0) / (s1 - s0))))
 			if not near or maxf(S[0].x, maxf(S[1].x, S[2].x)) <= s0 or minf(S[0].x, minf(S[1].x, S[2].x)) >= s1 or minf(S[0].y, minf(S[1].y, S[2].y)) >= Halls.TALL: out.append_array([ix[t], ix[t + 1], ix[t + 2]]); continue
 			hit = true
-			for side in [[0, s0, 1.0], [0, s1, -1.0], [1, Halls.TALL, -1.0]]:
-				var ip := []; var is_ := []; var op := []
-				for k in P.size():
-					var m := (k + 1) % P.size(); var x: float = (S[k][side[0]] - side[1]) * side[2]; var y: float = (S[m][side[0]] - side[1]) * side[2]
-					if x >= 0: ip.append(P[k]); is_.append(S[k])
-					else: op.append(P[k])
-					if (x >= 0) != (y >= 0): var f := x / (x - y); var id := mix(A, P[k], P[m], f); ip.append(id); is_.append(S[k].lerp(S[m], f)); op.append(id)
-				for k in range(1, op.size() - 1): out.append_array([op[0], op[k], op[k + 1]])
-				P = ip; S = is_
-				if P.size() < 3: break
+			clip(A, P, S, [[0, s0, 1.0], [0, s1, -1.0], [1, Halls.TALL, -1.0]], out)
 		if hit: e.ix = out; e.v = A[Mesh.ARRAY_VERTEX]; e.cut = true
+
+## what of the triangle P, at S in the plane, lies outside the shape within the sides (axis, limit, direction)
+func clip(A: Array, P: Array, S: Array, sides: Array, out: PackedInt32Array) -> void:
+	for side in sides:
+		var ip := []; var is_ := []; var op := []
+		for k in P.size():
+			var m := (k + 1) % P.size(); var x: float = (S[k][side[0]] - side[1]) * side[2]; var y: float = (S[m][side[0]] - side[1]) * side[2]
+			if x >= 0: ip.append(P[k]); is_.append(S[k])
+			else: op.append(P[k])
+			if (x >= 0) != (y >= 0): var f := x / (x - y); var id := mix(A, P[k], P[m], f); ip.append(id); is_.append(S[k].lerp(S[m], f)); op.append(id)
+		for k in range(1, op.size() - 1): out.append_array([op[0], op[k], op[k + 1]])
+		P = ip; S = is_
+		if P.size() < 3: break
+
+## the hall's own way to measure, for the corner with the stairs
+func as_hall(r: Dictionary) -> Halls.Hall:
+	var h := Halls.Hall.new(); h.a = r.a; h.u = r.u; h.n = r.n; h.c = r.c; h.r0 = r.r0; h.r1 = r.r1; h.D = r.D; return h
+func hole(Rf: Array, r: Dictionary, s: Phys.Solid) -> void:
+	var h := as_hall(r); var o := h.corner(0, 0); var u := o.direction_to(h.corner(1, 0)); var n := o.direction_to(h.corner(0, 1)); var e0 := .06; var w := Halls.SW - .06; var l := Halls.SD - .06
+	for e in Rf:
+		var A: Array = e.A; var ix: PackedInt32Array = e.ix; var out := PackedInt32Array(); var v: PackedVector3Array = A[Mesh.ARRAY_VERTEX]; var hit := false
+		for t in range(0, ix.size(), 3):
+			var P := [ix[t], ix[t + 1], ix[t + 2]]; var S := []; var near := true
+			for k in P: var q := v[k]; if absf(q.y - Ter.H(q.x, q.z) - s.y1) > .3: near = false
+			for k in P: var q := Vector2(v[k].x, v[k].z) - o; S.append(Vector2(q.dot(u), q.dot(n)))
+			if not near or maxf(S[0].x, maxf(S[1].x, S[2].x)) <= e0 or minf(S[0].x, minf(S[1].x, S[2].x)) >= w or maxf(S[0].y, maxf(S[1].y, S[2].y)) <= e0 or minf(S[0].y, minf(S[1].y, S[2].y)) >= l: out.append_array(P); continue
+			hit = true; clip(A, P, S, [[0, e0, 1.0], [0, w, -1.0], [1, e0, 1.0], [1, l, -1.0]], out)
+		if hit: e.ix = out; e.v = A[Mesh.ARRAY_VERTEX]; e.cut = true
+
+## solar heaters too close to the stairs, and the stair head that was drawn there before
+func clear(l: PackedFloat32Array, fs: PackedVector3Array, r: Dictionary, s: Phys.Solid) -> PackedInt32Array:
+	var h := as_hall(r); var o := h.corner(0, 0); var u := o.direction_to(h.corner(1, 0)); var n := o.direction_to(h.corner(0, 1)); var out := PackedInt32Array(); var i := 0; var k := 0; var guess := 0
+	while i < l.size():
+		var c := int(l[i])
+		if c == 4 and absf(l[i + 1] - s.y1) < .02:
+			var a := Vector2(l[i + 4], l[i + 5]); var m := (a + Vector2(l[i + 8], l[i + 9])) / 2; var head := absf(l[i + 2] - s.y1 - 2.5) < .02; var q := m - o; var x := q.dot(u); var d := q.dot(n)
+			if Geometry2D.is_point_in_polygon(m, s.p) and (head or (x > -1.2 and x < Halls.SW + 2.6 and d > -1.2 and d < r.D)):
+				var at := -1; var v := Vector3(a.x, Ter.H(a.x, a.y) + l[i + 1], a.y)
+				for t in 200:      # the triangles are in the order of the shapes, but some shapes have a few less
+					for g: int in [guess - t * 3, guess + t * 3]: if at < 0 and g >= 0 and g + 30 <= fs.size() and fs[g].distance_to(v) < .02 and absf(fs[g + 1].y - v.y - l[i + 2] + l[i + 1]) < .7: at = g
+					if at >= 0: break
+				if at < 0: push_error("no triangles for a shape on a roof")
+				else: out.append_array([k, at, 1 if head else 0])
+		k += 1; i += 4 + c * 2; guess += c * 6 + (c - 2) * 3
+	return out
 
 ## a new corner between two others
 func mix(A: Array, i: int, j: int, f: float) -> int:

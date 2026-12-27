@@ -15,7 +15,9 @@ class Pen extends Node2D:
 	func _draw() -> void:
 		var k := 1100.0 / SIDE; draw_set_transform(Vector2(550, 550) - c * k, 0, Vector2(k, k))
 		for r in W.near_roads(c, SIDE * 0.75): draw_polyline(r[0], Color.RED, r[1]); for e in [r[0][0], r[0][-1]]: draw_circle(e, r[1] / 2, Color.RED)
-		for s in W.near_houses(c, SIDE * 0.6): draw_colored_polygon(s, Color.RED)
+		for s in W.near_houses(c, SIDE * 0.6): 
+			var t := Ter.tris(s)      # in triangles: a building with stairs has a hole
+			for i in range(0, t.size(), 3): draw_primitive([s[t[i]], s[t[i + 1]], s[t[i + 2]]], [Color.RED], [])
 
 func setup(w: World) -> void:
 	W = w
