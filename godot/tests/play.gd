@@ -51,7 +51,8 @@ func t_guns() -> void:
 		P.slots = [Guns.make(k), null, null]; P.res[Guns.GUNS[k].ammo] = 200; vm.arm(P.slot()); P.cool = 0; P.rl = 0; b.pos = P.pos + d * 12; b.pos.y = Ter.H(b.pos.x, b.pos.z); b.hp = 1000; b.armor = 0; b.alive = true; b.think = 99; b.tgt = null; b.path = PackedVector3Array(); b.wait = 99; b.zone = zone.i; b.place(); var v := b.pos + Vector3(0, 1.15, 0) - P.eye(); P.yaw = atan2(-v.x, -v.z); P.pitch = atan2(v.y, Vector2(v.x, v.z).length()); P.rp = 0; P.ry = 0; M.r = true
 		await run(1.0); b.tgt = null; b.vel = Vector3.ZERO; b.pos = P.pos + d * 12; b.pos.y = Ter.H(b.pos.x, b.pos.z); await run(.2); var a0: int = P.slot().ammo; var aim := b.pos.distance_to(P.pos); var ch := hit_bots(cam.global_position, -cam.global_basis.z, 60); var wl := W.ray(cam.global_position, -cam.global_basis.z, 60); print("     ", k, " bot at ", aim, " centre hits ", ch.get("t", -1), " wall ", wl.get("t", -1), " ads ", vm.ads); M.l = true; M.lp = true; await run(.7); M.l = false; await run(.4); var hurt_ := 1000 - b.hp; M.r = false
 		P.slot().ammo = 1; reload(); await run(Guns.GUNS[k].rel + .3); ok(k, hurt_ > 10 and P.slot().ammo == Guns.mag_of(P.slot()), "shots %d, damage %d" % [a0 - P.slot().ammo if false else a0, int(hurt_)])
-	P.nades = 1; b.hp = 100; b.pos = P.pos + d * 14; nade(); await run(3.5); ok("grenade", not b.alive or b.hp < 100, "%d" % int(b.hp))
+	P.nades = 1; b.hp = 100; b.pos = P.pos + d * 14; var at := b.pos; nade(); await run(3.5, func(): b.pos = at; return false);  # held in place, or it walks out of the blast
+	ok("grenade", not b.alive or b.hp < 100, "%d" % int(b.hp))
 	P.money = 5000; P.slots = [Guns.make("rifle"), null, null]; make_offers(); for i in 9: buy(i)
 	ok("bench", P.slot().rar == 1 and P.slot().x.size() == 4 and P.plates == 2, "$%d" % P.money)
 	P.hp = 30; use("meds"); await run(2.3); ok("bandage", P.hp == 100); P.armor = 0; use("plates"); await run(1.6); ok("plate", P.armor == 50)
