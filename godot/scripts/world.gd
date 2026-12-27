@@ -29,6 +29,8 @@ var segs := {}
 var road_at := {}
 var road_n := 0
 var grass := Grass.new()
+var halls := Halls.new()
+var cut := {}             # blocks with doorways
 var full := {}            # full models of what stands near the camera
 var near_at := Vector3(1e9, 0, 0)
 var env: Environment
@@ -41,11 +43,12 @@ func build(quality: String) -> void:
 	D = JSON.parse_string(FileAccess.get_file_as_string("res://data/meta.json")); lim = D.lim; Ter.load_heights(D.grid)
 	ncx = int((Ter.NX - 1) * Ter.S / CELL); ncz = int((Ter.NZ - 1) * Ter.S / CELL)
 	for f in ResourceLoader.list_directory("res://city/cells"): have[int(f)] = true
+	for f in ResourceLoader.list_directory("res://city/halls"): cut[int(f)] = true
 	progress.emit("מיישר את הגבעות", 0.15); await get_tree().process_frame
 	ph = Phys.new(Ter.X0, Ter.Z0, Ter.X0 + (Ter.NX - 1) * Ter.S, Ter.Z0 + (Ter.NZ - 1) * Ter.S, lim)
 	light(); hills()
 	progress.emit("מקים את רעננה", 0.35); await get_tree().process_frame
-	var hs := FileAccess.get_file_as_bytes("res://data/houses.bin").to_float32_array(); ph.add_list(hs); body(Ter.prisms(hs), 1)
+	var hs := FileAccess.get_file_as_bytes("res://data/houses.bin").to_float32_array(); add_child(halls); hs = halls.open(hs); halls.setup(self); ph.add_list(hs); body(Ter.prisms(hs), 1)
 	progress.emit("מצייר את העיר מרחוק", 0.5); await get_tree().process_frame
 	var fs: Node3D = load("res://city/far.scn").instantiate(); add_child(fs)
 	for c: GeometryInstance3D in fs.get_children():
@@ -158,6 +161,7 @@ func hood(x: float, z: float) -> String:
 	var k := hood_at(x, z)
 	return D.hoods[k - 1].n if k else ""
 func free_at(x: float, z: float, m := 1.0) -> bool: return not ph.in_house(x, z, m)
+func open_at(x: float, z: float, m := .3) -> bool: return free_at(x, z, m) or halls.hall(x, z, m) != null      # out of doors, or on the floor of an entrance hall
 
 # ---------- shots and sight
 var rq := PhysicsRayQueryParameters3D.new()
@@ -191,15 +195,20 @@ func stream(x: float, z: float) -> int:
 	for e in l:
 		if wanted.size() >= 8: break
 		ResourceLoader.load_threaded_request("res://city/cells/%d.scn" % e[1], "", false, ResourceLoader.CACHE_MODE_IGNORE); wanted[e[1]] = true
+		if cut.has(e[1]): ResourceLoader.load_threaded_request("res://city/halls/%d.res" % e[1], "", false, ResourceLoader.CACHE_MODE_IGNORE)
 	for k in wanted.keys():
 		var p := "res://city/cells/%d.scn" % k; var s := ResourceLoader.load_threaded_get_status(p)
-		if s == ResourceLoader.THREAD_LOAD_IN_PROGRESS: continue
+		var p2 := "res://city/halls/%d.res" % k
+		if s == ResourceLoader.THREAD_LOAD_IN_PROGRESS or (cut.has(k) and ResourceLoader.load_threaded_get_status(p2) == ResourceLoader.THREAD_LOAD_IN_PROGRESS): continue
 		wanted.erase(k)
-		if s == ResourceLoader.THREAD_LOAD_LOADED: place(k, ResourceLoader.load_threaded_get(p)); break   # one a frame
+		if s == ResourceLoader.THREAD_LOAD_LOADED: place(k, ResourceLoader.load_threaded_get(p), ResourceLoader.load_threaded_get(p2) if cut.has(k) else null); break   # one a frame
 	return left
 
-func place(k: int, s: PackedScene) -> void:
+func place(k: int, s: PackedScene, doors: Resource) -> void:
 	var n: Node3D = s.instantiate(); var b := {"n": n, "items": []}; b.solid = ph.add_list(n.get_meta("solid", PackedFloat32Array())); add_child(n); blocks[k] = b
+	if doors:
+		var w: Dictionary = doors.get_meta("walls"); b.halls = doors.get_meta("halls"); halls.dress(n, b.halls)
+		for m in w: n.get_node(m).mesh = w[m]
 	for c in n.get_children():
 		if c is MultiMeshInstance3D and c.name.trim_prefix("s_") in LOD:
 			var m: MultiMesh = c.multimesh; var kind := c.name.trim_prefix("s_")
@@ -208,7 +217,8 @@ func place(k: int, s: PackedScene) -> void:
 	near_at.x = 1e9; version += 1
 
 func drop(k: int) -> void:
-	var b: Dictionary = blocks[k]; ph.remove_list(b.solid); b.n.queue_free(); blocks.erase(k)
+	var b: Dictionary = blocks[k]; ph.remove_list(b.solid); if b.has("halls"): halls.undress(b.halls)
+	b.n.queue_free(); blocks.erase(k)
 	for c in far.get(k, []): c.visible = true
 	for f in full.values():
 		for e in f.on.keys(): if f.on[e] == k: f.on.erase(e)

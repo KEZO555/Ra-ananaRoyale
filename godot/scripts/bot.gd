@@ -11,6 +11,8 @@ var ammo := 0
 var path := PackedVector3Array()
 var pi_ := 0            # next point of the path
 var off := 0.0
+var t0 := 0             # points before this one and from t1 on lead through a door
+var t1 := 0
 var think := 0.0
 var cool := 0.0
 var burst := 0
@@ -36,7 +38,21 @@ func _init(g: Game, i: int) -> void:
 	k = ["pistol", "smg", "rifle", "smg", "rifle", "shotgun", "lmg", "dmr"][randi() % 8]; gun = Guns.GUNS[k]; ammo = gun.mag; s.arm(k)
 
 func drop(x: float, z: float, y: float) -> void: pos = Vector3(x, y, z); mode = "drop"
-func go(x: float, z: float) -> void: path = G.W.path(G.W.nearest(pos.x, pos.z), G.W.nearest(x, z)); pi_ = 0; off = (randf() - .5) * 5
+func go(x: float, z: float) -> void:
+	var H := G.W.halls; var a := H.hall(pos.x, pos.z); var b := H.hall(x, z); pi_ = 0; off = (randf() - .5) * 5; t0 = 0
+	if a and a == b: path = [Vector3(x, pos.y, z)]; t0 = 1; t1 = 1; return
+	var p := G.W.path(G.W.nearest(pos.x, pos.z), G.W.nearest(x, z)); path = PackedVector3Array()
+	if a: path = a.way(); path.reverse(); t0 = path.size()
+	path.append_array(p); t1 = path.size()
+	if b: path.append_array(b.way()); path.append(Vector3(x, p[-1].y if p.size() else pos.y, z))
+## somewhere to look around: now and then an entrance hall whose door can be reached from the street
+func wander(x: float, z: float) -> void:
+	if randf() < .35:
+		var l := G.W.halls.around(x, z, 20)
+		if l.size():
+			var h: Halls.Hall = l.pick_random(); var d := h.way()[0]; var n := G.W.nodes[G.W.nearest(d.x, d.z)]
+			if n.distance_to(d) < 40 and G.W.los(n + Vector3(0, .7, 0), d + Vector3(0, .7, 0)): var q := h.spot(); go(q.x, q.y); return
+	go(x, z)
 func place() -> void: s.position = pos; s.rotation.y = yaw
 
 func update(dt: float) -> void:
@@ -72,13 +88,14 @@ func update(dt: float) -> void:
 		if (out or nout) and zone != zi: zone = zi; var a := randf() * TAU; var q: float = z.nr * .6 * sqrt(randf()); go(z.nx + cos(a) * q, z.nz + sin(a) * q)
 		elif pi_ >= path.size():
 			wait -= dt
-			if wait < 0: wait = randf() * 5; var a := randf() * TAU; var q: float = minf(z.nr * .8, 130) * sqrt(randf()); var n: bool = z.nr > 90; go((pos.x if n else z.nx) + cos(a) * q, (pos.z if n else z.nz) + sin(a) * q)
+			if wait < 0: wait = randf() * 5; var a := randf() * TAU; var q: float = minf(z.nr * .8, 130) * sqrt(randf()); var n: bool = z.nr > 90; wander((pos.x if n else z.nx) + cos(a) * q, (pos.z if n else z.nz) + sin(a) * q)
 		if pi_ < path.size():
 			var n := path[pi_]; var tx := n.x; var tz := n.z
-			if pi_ + 1 < path.size(): var nx := path[pi_ + 1]; var L := maxf(.01, Vector2(nx.x - n.x, nx.z - n.z).length()); tx -= (nx.z - n.z) / L * off; tz += (nx.x - n.x) / L * off
+			var door := pi_ < t0 or pi_ >= t1
+			if pi_ + 1 < path.size() and not door: var nx := path[pi_ + 1]; var L := maxf(.01, Vector2(nx.x - n.x, nx.z - n.z).length()); tx -= (nx.z - n.z) / L * off; tz += (nx.x - n.x) / L * off
 			var dx := tx - pos.x; var dz := tz - pos.z; var d := sqrt(dx * dx + dz * dz)
-			if d < 2.2: pi_ += 1
-			else: mx = dx / d; mz = dz / d; sp = 6.6 if out or (nout and z.r < 600) or G.t < rush else 4.6; yaw += clampf(turn(yaw, atan2(-dx, -dz)), -dt * 5, dt * 5)
+			if d < (.6 if door else 2.2): pi_ += 1
+			else: mx = dx / d; mz = dz / d; sp = 3.0 if door else 6.6 if out or (nout and z.r < 600) or G.t < rush else 4.6; yaw += clampf(turn(yaw, atan2(-dx, -dz)), -dt * 5, dt * 5)
 		pitch = Soldier.damp(pitch, 0, 5, dt)
 		if ammo < gun.mag and rl <= 0: rl = gun.rel
 	if rl > 0:

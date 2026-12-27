@@ -12,6 +12,7 @@ class Solid:
 	var z1 := -1e9
 	var house := false
 	var hip := 0.0
+	var lid := false        # hangs over a room: only in the way of someone higher than its lower side
 
 const C := 10.0
 var ox: float
@@ -27,11 +28,11 @@ func _init(x0: float, z0: float, x1: float, z1: float, l: Dictionary) -> void:
 func ix(x: float) -> int: return clampi(floori((x - ox) / C) + 1, 0, nx - 1)
 func iz(z: float) -> int: return clampi(floori((z - oz) / C) + 1, 0, nz - 1)
 
-## l: for every shape its corner count, bottom, top, kind (1 house, 2 house with a pitched roof), then the corners
+## l: for every shape its corner count, bottom, top, kind (1 house, 2 house with a pitched roof, 3 and 4 the same above an entrance hall, 5 the wall above a doorway), then the corners
 func add_list(l: PackedFloat32Array) -> Array:
 	var o := []; var i := 0
 	while i < l.size():
-		var s := Solid.new(); var n := int(l[i]); s.y0 = l[i + 1]; s.y1 = l[i + 2]; s.house = l[i + 3] > 0.0; s.hip = 0.42 if l[i + 3] > 1.5 else 0.0; i += 4
+		var s := Solid.new(); var n := int(l[i]); s.y0 = l[i + 1]; s.y1 = l[i + 2]; var kd := int(l[i + 3]); s.house = kd > 0 and kd < 5; s.hip = 0.42 if kd == 2 or kd == 4 else 0.0; s.lid = kd > 2; i += 4
 		for k in n:
 			var v := Vector2(l[i], l[i + 1]); i += 2; s.p.append(v)
 			s.x0 = minf(s.x0, v.x); s.x1 = maxf(s.x1, v.x); s.z0 = minf(s.z0, v.y); s.z1 = maxf(s.z1, v.y)
@@ -77,7 +78,7 @@ func resolve(pos: Vector3, r: float, h: float, step := 0.5) -> Vector3:
 	for k in 3:
 		var moved := false; var y := pos.y - Ter.H(pos.x, pos.z)
 		for s: Solid in near(pos.x, pos.z):
-			if pos.x < s.x0 - r or pos.x > s.x1 + r or pos.z < s.z0 - r or pos.z > s.z1 + r or s.y0 > y + h or (s.y1 <= y + step and s.hip == 0.0): continue
+			if pos.x < s.x0 - r or pos.x > s.x1 + r or pos.z < s.z0 - r or pos.z > s.z1 + r or s.y0 > y + h or (s.lid and y < s.y0) or (s.y1 <= y + step and s.hip == 0.0): continue
 			if s.hip > 0.0 and top(s, pos.x, pos.z) <= y + step: continue
 			var q := Vector2(pos.x, pos.z); var p := s.p; var inside := Geometry2D.is_point_in_polygon(q, p); var bd := 1e9; var b := Vector2(); var j := p.size() - 1
 			for i in p.size():
@@ -90,6 +91,12 @@ func resolve(pos: Vector3, r: float, h: float, step := 0.5) -> Vector3:
 		if not moved: break
 	pos.x = clampf(pos.x, lim.x0, lim.x1); pos.z = clampf(pos.z, lim.z0, lim.z1)
 	return pos
+
+## how high the feet of someone h tall may be under the ceiling here
+func under(x: float, z: float, y: float, h: float) -> float:
+	var b := Ter.H(x, z); var m := 1e9
+	for s: Solid in near(x, z): if s.lid and y - b < s.y0 and x > s.x0 and x < s.x1 and z > s.z0 and z < s.z1 and Geometry2D.is_point_in_polygon(Vector2(x, z), s.p): m = minf(m, s.y0 + b - h)
+	return m
 
 func in_house(x: float, z: float, m := 0.0) -> bool:
 	for s: Solid in near(x, z):

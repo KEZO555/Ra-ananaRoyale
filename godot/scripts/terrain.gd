@@ -56,4 +56,5 @@ static func prisms(l: PackedFloat32Array) -> PackedVector3Array:
 			o.append_array([A, C, B, A, D, C])
 		var t := Geometry2D.triangulate_polygon(p)
 		for k in t: o.append(Vector3(p[k].x, g[k] + y1, p[k].y))
+		if y0 > 0.0: for k in t: o.append(Vector3(p[k].x, g[k] + y0, p[k].y))      # a ceiling, the underside of a shelf
 	return o

@@ -124,6 +124,12 @@ func t_prof() -> void:
 	timed("near loot", 40, func(_i): near())
 	timed("street+hood", 40, func(_i): W.street(P.pos.x, P.pos.z); W.hood(P.pos.x, P.pos.z))
 	timed("city", 40, func(_i): city())
+	var hl := W.halls.around(P.pos.x, P.pos.z, 120).filter(func(h): return h.plug != null and h.room == null)
+	timed("hall made (beside the game)", 20, func(i): hl[i].made = Halls.Room.new(hl[i]).out())
+	for i in 20: W.halls.on[hl[i]] = true
+	timed("hall placed", 19, func(i): W.halls.show_room(hl[i + 1]))
+	timed("halls", 40, func(_i): W.halls.tick = 0; W.halls.update(P.pos, false, .016))
+	var bl: int = W.blocks.keys().filter(func(k): return W.blocks[k].has("halls"))[0]; var tmp := Node3D.new(); add_child(tmp); timed("door frames of a block", 5, func(_i): W.halls.dress(tmp, W.blocks[bl].halls))
 	timed("loot layout", 20, func(_i): upd_loot(); upd_rides())
 	print("loot ", loot.size())
 func t_sights() -> void:
@@ -132,3 +138,49 @@ func t_sights() -> void:
 		P.slots = [Guns.make(k), null, null]
 		vm.arm(P.slot()); b.pos = P.pos + Vector3(-sin(P.yaw), 0, -cos(P.yaw)) * 18; b.pos.y = Ter.H(b.pos.x, b.pos.z); b.think = 99; b.path = PackedVector3Array(); b.wait = 99; await run(1.0); await shot("sight_" + k)
 	M.r = false; await place(420, 285); zone.x = P.pos.x; zone.z = P.pos.z + 40; zone.r = 100.0; P.yaw = -PI / 2 - .25; await run(.3); await shot("inside"); P.yaw += PI; zone.x += 160; await run(.4); await shot("outside"); print("wall ", gas.visible, gas.position, gas.scale)
+
+## entrance halls: walks into some on foot, looks for holes in them, sends a bot in
+func t_halls() -> void:
+	await arena(); var R := RandomNumberGenerator.new(); R.seed = 5; var H := W.halls; var bad := {}; var n := 0; var seen := [0, 0, 0, 0]; var t0_ := Time.get_ticks_msec(); var area := [Vector2(420, 285), Vector2(-900, -400), Vector2(900, -300), Vector2(-300, 500), Vector2(-1800, 200)]
+	ok("halls", H.list.size() > 5000, H.list.size())
+	for c in area:
+		await place(c.x, c.y); var l := H.around(c.x, c.y, 120).filter(func(h): return h.plug != null); ok("near %d %d" % [c.x, c.y], l.size() > 5, l.size())
+		for q in 24:
+			if l.is_empty() or Time.get_ticks_msec() - t0_ > 45000: break
+			var h: Halls.Hall = l.pop_at(R.randi() % l.size()); H.now(h); n += 1; seen[h.kind] += 1; var w := h.way(); P.pos = w[0]; P.vel = Vector3.ZERO; P.on = true; P.crouch = false; var name_ := "%d kind %d door %.0f %.0f" % [h.i, h.kind, h.door().x, h.door().y]
+			var d := w[2] - w[0]; P.yaw = atan2(-d.x, -d.z); P.pitch = 0; keys[KEY_W] = true; await run(1.0); keys[KEY_W] = false; await run(.15)
+			if not h.inside(P.pos.x, P.pos.z, .2): bad[name_] = "not inside, %s" % (P.pos - w[2]); continue
+			if absf(P.pos.y - Ter.H(P.pos.x, P.pos.z)) > .2: bad[name_] = "stands at %.2f" % (P.pos.y - Ter.H(P.pos.x, P.pos.z)); continue
+			for a in 8:      # runs and jumps against every wall
+				P.pos = h.mid(); P.pos.y = W.ph.ground(P.pos.x, P.pos.z, P.pos.y + .3); P.vel = Vector3.ZERO; P.on = true; P.yaw = a * TAU / 8 + .2; keys[KEY_W] = true; P.jp = true; await run(.6); keys[KEY_W] = false
+				if not h.inside(P.pos.x, P.pos.z, -.3) and (P.pos - w[1]).dot(w[0] - w[1]) < 0: bad[name_] = "came through a wall, along %.1f of %.1f to %.1f, in %.1f" % [(P.pos - w[1]).dot(Vector3(h.u.x, 0, h.u.y)) + h.c, h.r0, h.r1, (w[1] - P.pos).dot(Vector3(h.n.x, 0, h.n.y))]; break
+				if P.pos.y - Ter.H(P.pos.x, P.pos.z) > h.hc - 1.5: bad[name_] = "head in the ceiling"; break
+			var m := h.mid() + Vector3(0, 1.5, 0); var mx := maxf(h.D, h.r1 - h.r0) + 1.5; var cu := Vector3(h.u.x, 0, h.u.y); var cn := Vector3(h.n.x, 0, h.n.y)
+			for v in [cu, -cu, -cn, Vector3.UP]: var r_ := W.ray(m, v, 60); if r_.is_empty() or r_.t > mx: bad[name_] = "a bullet leaves through %s" % v
+			var o := h.on(h.c, -.6, 1.5)
+			if not W.los(o, h.on(h.c, 2.2, 1.5)): bad[name_] = "cannot see out"
+	for k in bad: print("     ", k, ": ", bad[k])
+	ok("walked in", n > 40 and bad.size() <= n * .04, "%d halls %s, %d bad" % [n, seen, bad.size()])
+	await place(420, 285); var b := bots[0]; var got := 0; var tried := 0; b.tgt = null; grace = 1e9
+	for h: Halls.Hall in H.around(420, 285, 150):
+		var w := h.way(); var s := W.nodes[W.nearest(w[0].x, w[0].z)]
+		if tried >= 12 or h.plug == null or s.distance_to(w[0]) > 40 or not W.los(s + Vector3(0, .7, 0), w[0] + Vector3(0, .7, 0)): continue
+		tried += 1; b.pos = s; b.vel = Vector3.ZERO; b.tgt = null; b.wait = 99; b.alive = true; b.mode = ""; b.zone = zone.i; b.stuck = 0; var q := h.spot(); P.pos = w[0] + (w[0] - w[1]) * 8; P.pos.y = Ter.H(P.pos.x, P.pos.z); b.go(q.x, q.y); await run(14, func(): return h.inside(b.pos.x, b.pos.z, .3))
+		var in_ := h.inside(b.pos.x, b.pos.z, .3); b.go(s.x, s.z); await run(6, func(): return b.pos.distance_to(s) < 3 or b.pos.distance_to(h.on(h.c, 0)) > 4)
+		if in_ and not h.inside(b.pos.x, b.pos.z): got += 1
+	ok("bots go in and out", got >= tried * .75 and tried > 3, "%d of %d" % [got, tried])
+	var gl := 0; spot_left.clear(); await run(2.0); for l in loot: if l.spot >= indoor: gl += 1
+	ok("loot indoors", gl > 3, gl)
+	for h: Halls.Hall in H.on.keys(): if h.task < 0: H.forget(h)
+	ok("rooms put away", H.on.is_empty(), H.on.size())
+## pictures of one hall of each kind: from the street, from the door, from the back
+func t_hallpics() -> void:
+	await arena(); var done := {}; vm.visible = false; hud.root.visible = false
+	for c in [Vector2(420, 285), Vector2(-900, -400), Vector2(900, -300)]:
+		await place(c.x, c.y)
+		for h: Halls.Hall in W.halls.around(c.x, c.y, 130):
+			if h.plug == null or done.has(h.kind) or h.D < 4.5 or h.r1 - h.r0 < 4.5: continue
+			done[h.kind] = true; W.halls.now(h); set_process(false); P.pos = h.on(h.c, 5); W.halls.tick = 0; W.halls.update(P.pos, false, .2)
+			for v in [["a", h.on(h.c + 1.5, 6.5, 1.7), h.on(h.c, -1, 1.3)], ["b", h.on(h.c, -.3, 1.65), h.on((h.r0 + h.r1) / 2, -h.D, 1.0)], ["c", h.on(h.r0 + .6, -h.D + .1, 1.9), h.on(h.r1, -.6, .9)]]: cam.position = v[1]; cam.look_at(v[2]); cam.fov = 78; await shot("hall%d%s" % [h.kind, v[0]])
+			set_process(true); await frames(1)
+	ok("pictures", done.size() == 4, done.keys())

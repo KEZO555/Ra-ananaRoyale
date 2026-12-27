@@ -93,7 +93,8 @@ func _ready() -> void:
 	sfx.vol = Config.vol; add_child(sfx); add_child(fx); diff = Config.DIFF[Config.diff][1]
 	await get_tree().process_frame
 	await W.build(Config.q)
-	stops = W.D.stops; hud.ready_map()
+	stops = W.D.stops; hud.ready_map(); indoor = W.spots.size()
+	for h in W.halls.list: W.spots.append(h.spot())
 	for i in range(0, W.spots.size()): SG.get_or_add(Vector2i(floori(W.spots[i].x / 60), floori(W.spots[i].y / 60)), []).append(i)
 	for i in W.main: if (i * 2654435761 & 0xffffffff) % 1000 < 22: var n := W.nodes[i]; NG.get_or_add(Vector2i(floori(n.x / RS), floori(n.z / RS)), []).append(i)
 	plane = Node3D.new(); add_child(plane); var b := MeshInstance3D.new(); b.mesh = load("res://models/plane.res"); plane.add_child(b); plane.visible = false
@@ -138,6 +139,7 @@ static var beam_mesh: Mesh
 static var ring_mats := []
 static var beam_mats := []
 var SG := {}
+var indoor := 0           # places from this number on are in entrance halls
 var spot_left := {}
 var spot_used := {}
 var spot_n := {}
@@ -176,14 +178,16 @@ func take_loot(l: Loot) -> void:
 static func pick_kind(r: float) -> String: return "pistol" if r < .08 else "smg" if r < .29 else "rifle" if r < .54 else "shotgun" if r < .68 else "lmg" if r < .8 else "dmr" if r < .91 else "sniper" if r < .97 else "launcher"
 static func pick_rare(r: float, b := 0) -> int: return mini(4, b + (0 if r < .46 else 1 if r < .74 else 2 if r < .9 else 3 if r < .98 else 4))
 
-## what waits beside the way in of each building: the same dice for the whole match, laid out only near the player
+## what waits beside the way in of each building and in its entrance hall: the same dice for the whole match, laid out only near the player
 func layout(i: int) -> void:
 	var s := W.spots[i]; var r := RandomNumberGenerator.new(); r.seed = seed_ * 7919 + i * 31; r.randf(); var y := W.ph.ground(s.x, s.y, Ter.H(s.x, s.y) + .3, .6); spot_left[i] = []
 	var a := func(k: String, o := {}, d := 0.0, tt := 0.0) -> void:
 		var x := s.x + cos(tt) * d; var z := s.y + sin(tt) * d
-		if d > 0 and not W.free_at(x, z, .3): return
+		if d > 0 and not W.open_at(x, z, .3): return
 		o.spot = i; spot_left[i].append(add_loot(k, Vector3(x, W.ph.ground(x, z, y + .3, .6), z), o))
 	var u := r.randf()
+	if r.randf() < (.4 if i < indoor else .25): return
+	if i >= indoor and u > .27 and u < .4: u = .2      # more chests indoors
 	if u < .09: a.call("bench", {yaw = 0.0})
 	elif u < .27: a.call("chest")
 	elif u < .72:
@@ -267,7 +271,7 @@ func open_chest(l: Loot) -> void:
 	var c := l.pos; var sup := l.kind == "supply"; take_loot(l); sfx.play("chest"); money(300 if sup else 100)
 	var put := func(k: String, i: int, o := {}) -> void:
 		var a := atan2(P.pos.z - c.z, P.pos.x - c.x) + (i - 1) * .7; var x := c.x + cos(a) * .8; var z := c.z + sin(a) * .8
-		if not W.free_at(x, z, .3): x = c.x; z = c.z
+		if not W.open_at(x, z, .3): x = c.x; z = c.z
 		add_loot(k, Vector3(x, W.ph.ground(x, z, c.y + .3, .6), z), o)
 	put.call("gun", 1, {gun = Guns.make(["rifle", "lmg", "sniper", "dmr"][randi() % 4] if sup else pick_kind(randf()), 3 + randi() % 2 if sup else pick_rare(randf(), 1)), fresh = true}); put.call("ammo", 0); put.call("plate" if sup or randf() < .6 else "med", 2)
 	if sup: put.call("med", 3); put.call("plate", -1)
@@ -440,7 +444,7 @@ func near() -> Loot:
 		var dx := l.pos.x - P.pos.x; var dz := l.pos.z - P.pos.z
 		if absf(dx) > 4 or absf(dz) > 4: continue
 		var d := sqrt(dx * dx + dz * dz) - (dx * fx_ + dz * fz) * .25
-		if d < m and absf(l.pos.y - P.pos.y) < 1.6: m = d; b = l
+		if d < m and absf(l.pos.y - P.pos.y) < 1.6 and W.halls.hall(l.pos.x, l.pos.z) == W.halls.hall(P.pos.x, P.pos.z): m = d; b = l      # not through a wall
 	return b
 func pick() -> void:
 	if not P.ride.is_empty(): dismount(); return
@@ -587,6 +591,7 @@ func enter() -> void:
 
 ## a wall or a roof edge up to 2.4 m above the feet, straight ahead
 func ledge() -> Dictionary:
+	if W.ph.under(P.pos.x, P.pos.z, P.pos.y, 0) < 1e8: return {}      # indoors
 	for d in [.75, 1.1]:
 		var x: float = P.pos.x - sin(P.yaw) * d; var z: float = P.pos.z - cos(P.yaw) * d; var u := W.ph.ground(x, z, P.pos.y, 2.45); var h := u - P.pos.y
 		if h > .62 and h < 2.45:
@@ -645,7 +650,8 @@ func walk(dt: float, s: Dictionary, g: Dictionary, f: float, r: float, wx: float
 		elif P.pos.y - ph.ground(P.pos.x, P.pos.z, P.pos.y) > 6: P.mode = "chute"
 		P.jp = false
 	if P.climb.is_empty():
-		P.vel.y -= 17 * dt; var vy := P.vel.y; P.pos = ph.resolve(P.pos + P.vel * dt, .36, 1.2 if P.crouch else 1.78, .55 if P.on else .3); var gr := ph.ground(P.pos.x, P.pos.z, P.pos.y, .58 if P.on else .35)
+		P.vel.y -= 17 * dt; var vy := P.vel.y; P.pos = ph.resolve(P.pos + P.vel * dt, .36, 1.2 if P.crouch else 1.78, .55 if P.on else .3); var gr := ph.ground(P.pos.x, P.pos.z, P.pos.y, .58 if P.on else .35); var top := ph.under(P.pos.x, P.pos.z, P.pos.y, 1.2 if P.crouch else 1.75)
+		if P.pos.y > top and top > gr: P.pos.y = top; P.vel.y = minf(0, P.vel.y)
 		if P.pos.y <= gr + (.3 if P.on and vy <= 0 else 0.0):
 			if not P.on and vy < -4: sfx.play("step0", 2); P.shake += .1; if vy < -14: damage(P, (-vy - 14) * 8, null)
 			P.lift += P.pos.y - gr; P.pos.y = gr; P.vel.y = 0; P.on = true
@@ -701,7 +707,11 @@ func step(dt: float) -> void:
 		hunt_t = 9
 		if P.alive and P.mode == "" and t > grace + 6:
 			var n := 0
-			for b in bots: var d := b.pos.distance_to(P.pos); if b.alive and b.mode == "" and b.tgt == null and d > 45 and d < (200 if n else 340) and n < 2: n += 1; b.rush = t + 25; var a := randf() * TAU; b.go(P.pos.x + cos(a) * 18, P.pos.z + sin(a) * 18)
+			for b in bots:
+				var d := b.pos.distance_to(P.pos)
+				if not (b.alive and b.mode == "" and b.tgt == null and d > 45 and d < (200 if n else 340) and n < 2): continue
+				n += 1; b.rush = t + 25; var a := randf() * TAU; var r := 0.0 if W.halls.hall(P.pos.x, P.pos.z) and randf() < .5 else 18.0      # an entrance hall is no hiding place
+				b.go(P.pos.x + cos(a) * r, P.pos.z + sin(a) * r)
 	gas.visible = not tour
 
 func upd_later() -> void:
@@ -728,5 +738,5 @@ func city() -> void:
 	if state == "lobby": return
 	var air := state == "play" and P.mode != ""; var p := P.pos if state in ["play", "pause"] else eye0(); var h := cam.position.y - Ter.H(cam.position.x, cam.position.z)
 	if not (air and (P.mode == "plane" or h > 390)): W.stream(p.x + (P.vel.x * 2 if air else 0.0), p.z + (P.vel.z * 2 if air else 0.0))
-	W.grass.update(cam.position, h > 45); W.near_models(cam.position, h > 70)
+	W.grass.update(cam.position, h > 45); W.halls.update(cam.position, h > 45, get_process_delta_time()); W.near_models(cam.position, h > 70)
 	W.sun.directional_shadow_max_distance = lerpf({"low": 120.0, "med": 220.0, "high": 420.0}[W.q], 1400, clampf((h - 60) / 250, 0, 1))
