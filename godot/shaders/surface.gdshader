@@ -19,6 +19,8 @@ uniform vec2 rep = vec2(1.);
 uniform bool mirrored = false;
 uniform int grime = 0;        // 1 walls, 2 ground and roofs
 uniform float layer = 0.;     // things lying on the ground: which one is on top
+global uniform float night;
+global uniform float wet;
 varying vec3 vc;
 void vertex() {
 	if (INSTANCE_CUSTOM.w > 0.) { box_uv(VERTEX, NORMAL, INSTANCE_CUSTOM, UV); gy = COLOR.a + VERTEX.y * INSTANCE_CUSTOM.y; }
@@ -41,7 +43,12 @@ void fragment() {
 		vec3 a = texture(dcol, w * dscale.xy).rgb / max(textureLod(dcol, w * dscale.xy, 11.).rgb, vec3(.05));
 		c *= mix(vec3(1.), a, k * dscale.z); nn += (texture(dnor, w * dscale.xy).xy * 2. - 1.) * k * 1.1;
 	}
-	ALBEDO = c; ROUGHNESS = r.g * rough; METALLIC = r.b * metal; SPECULAR = .5;
+	float ro = r.g * rough;
+	if (wet > 0. && (grime == 2 || layer > 0.)) { float pud = smoothstep(.56, .7, n2(wp.xz * .35) * .7 + n2(wp.xz * 1.7) * .3); c *= mix(1., mix(.62, .45, pud), wet); ro = mix(ro, mix(.42, .06, pud), wet); nn *= 1. - pud * wet; }
+	ALBEDO = c; ROUGHNESS = ro; METALLIC = r.b * metal; SPECULAR = .5;
 	if (has_n || detail) NORMAL = bump(NORMAL, VERTEX, u, nn);
-	if (emit > 0.) EMISSION = textureGrad(emap, w, dx, dy).rgb * emit;
+	if (emit > 0.) EMISSION = textureGrad(emap, w, dx, dy).rgb * emit * (1. + night * 1.6);
+	if (detail && night > 0.) {      // somebody is at home: every window of the picture (4 by 4) for itself, another choice on every house
+		vec2 cell = floor(u * 4.) + floor(vc.rg * 53. + .5) * 3.7; float h = h2(cell);
+		EMISSION += step(h, .38 * night) * (1. - smoothstep(.2, .42, r.g)) * mix(vec3(1., .62, .28), vec3(.85, .85, .8), step(.75, h2(cell + 9.))) * (.35 + .75 * h2(cell + 4.)) * mix(.55, 1., r.g * 4.); }
 }

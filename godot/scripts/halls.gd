@@ -161,7 +161,7 @@ func home(q: Vector3) -> Hall:
 func dress(b: Node3D, l: PackedFloat32Array, heads := {}) -> void:
 	var plain := []; var prop := []; var plug := []; var hs := []
 	for q in range(0, l.size(), N):
-		var h: Hall = of.get(int(l[q])); if h == null: continue
+		var h: Hall = of.get(int(l[q])); if h == null or hs.has(h): continue      # a few buildings are listed twice
 		var C := h.c; var H := h.h; var F := Color(.09, .09, .1) if h.kind != 2 else Color(.42, .4, .37)
 		for s in [C - H - .035, C + H + .035]: prop.append([h, s, .035, TALL / 2 + .035, .035, .035, TALL / 2 + .035, F])
 		prop.append([h, C, .035, TALL + .035, H, .035, .035, F])

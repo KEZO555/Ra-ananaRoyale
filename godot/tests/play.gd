@@ -67,11 +67,13 @@ func t_ride() -> void:
 	for i in 12: await run(.5); top = maxf(top, P.ride.v)
 	ok("drives", top > 8 and P.pos.distance_to(p) > 15, "%.0f km/h" % (top * 3.6)); await frames(8); await shot("ride"); keys[KEY_W] = false; keys[KEY_SPACE] = true; await run(2); keys[KEY_SPACE] = false; ok("brakes", absf(P.ride.v) < .5); dismount(); ok("off", P.ride.is_empty())
 	await place(420, 285); P.yaw = PI / 2; press(KEY_SHIFT); keys[KEY_W] = true; await run(1.5); var v := Vector2(P.vel.x, P.vel.z).length(); ok("sprint lock", v > 7, "%.1f m/s" % v); press(KEY_C); ok("slide", P.slide > 0); keys[KEY_W] = false; await run(1); P.crouch = false; var y := P.pos.y; P.jp = true; await run(.25); ok("jump", P.pos.y > y + .4); await run(1)
-	quit_match(); start_tour(12); await frames(40); ok("tour", tour and state == "play" and P.alive, stops[12].n); await shot("tour"); go_to(6); await frames(40); await shot("tour2"); quit_match(); ok("menu", state == "menu")
+	quit_match(); start_tour(12); await frames(40); ok("tour", tour and state == "play" and P.alive and absf(cam.position.y - P.eye().y) < .3 and absf(cam.rotation.z) < .05, stops[12].n); await shot("tour"); go_to(6); await frames(40); await shot("tour2"); quit_match(); ok("menu", state == "menu")
 
 func t_menu() -> void:
 	for p in ["set", "keys", "cred", "tour"]: menu.open(p); await frames(4); await shot("m_" + p); ok(p, menu.btns.size() > 0)
-	menu.open("main"); menu.key(KEY_DOWN); menu.key(KEY_ENTER); ok("keys work", menu.page == "tour"); menu.key(KEY_ESCAPE); ok("back", menu.page == "main"); await shot("m_main"); lobby(); await frames(5); await shot("m_lobby"); fly(); await frames(5); pause(); ok("pause", state == "pause"); await shot("m_pause"); menu.key(KEY_ESCAPE); ok("resume", state == "play")
+	menu.open("main")
+	while menu.items[menu.cur][0] != "סיור ברעננה": menu.key(KEY_DOWN)
+	menu.key(KEY_ENTER); ok("keys work", menu.page == "tour"); menu.key(KEY_ESCAPE); ok("back", menu.page == "main"); await shot("m_main"); lobby(); await frames(5); await shot("m_lobby"); fly(); await frames(5); pause(); ok("pause", state == "pause"); await shot("m_pause"); menu.key(KEY_ESCAPE); ok("resume", state == "play")
 
 ## time per frame in the game itself
 func t_fps() -> void:
@@ -296,7 +298,7 @@ func t_squad() -> void:
 	await arena(); Config.squad = 3; await arena(); m = bots.filter(func(b): return b.friend(P)); for b in m: b.pos = P.pos + Vector3(3, 0, 3); b.place()
 	keys[KEY_W] = true; P.yaw = -PI / 2; P.lock_run = true; await run(14); keys[KEY_W] = false; await run(6); far_ = 0; for b in m: far_ = maxf(far_, b.pos.distance_to(P.pos))
 	for b in m: print("     mate ", b.pos.distance_to(P.pos), " path ", b.pi_, "/", b.path.size(), " tgt ", b.tgt != null, " jam ", b.jam)
-	ok("they come along", far_ < 25, "%.0f m" % far_); press(KEY_J); ok("wait here", m[0].stay); var w: Vector3 = m[0].pos; keys[KEY_W] = true; await run(5); keys[KEY_W] = false; ok("and stay", m[0].pos.distance_to(w) < 4, "%.1f m" % m[0].pos.distance_to(w)); press(KEY_J)
+	ok("they come along", far_ < 15, "%.0f m" % far_); press(KEY_J); ok("wait here", m[0].stay); var w: Vector3 = m[0].pos; keys[KEY_W] = true; await run(5); keys[KEY_W] = false; ok("and stay", m[0].pos.distance_to(w) < 4, "%.1f m" % m[0].pos.distance_to(w)); press(KEY_J)
 	var h0: float = m[0].hp; damage(m[0], 50, P); ok("no harm to friends", m[0].hp == h0); await run(4)
 	P.armor = 0; P.hp = 10; damage(P, 50, bots[0]); ok("wounded, not out", P.down and P.alive and not over); var hp0 := P.hp; await run(20, func(): return not P.down); ok("helped up", P.up() and P.hp >= 40, "hp %.0f" % P.hp)
 	var a: Bot = m[1]; a.armor = 0; a.hp = 5; damage(a, 50, bots[0]); for q in [m[0], m[2]]: q.stay = true; q.pos = P.pos + Vector3(-60, 0, 0); q.think = 999; q.blind = 1e9
@@ -327,7 +329,11 @@ func t_cars() -> void:
 	keys[KEY_W] = false; keys[KEY_A] = false; ok("stays out of walls", bad == 0, bad); var hp0: float = P.ride.l.hp; P.hp = 100; P.armor = 0; damage(P, 40, bots[0]); ok("car takes the bullets", P.hp > 80 and P.ride.l.hp < hp0, "hp %.0f" % P.hp)
 	P.ride.v = 0; await run(.5); press(KEY_E); ok("gets out", P.ride.is_empty() and m.all(func(b): return b.mode == "")); await run(1); var c: Loot = null
 	for e in loot: if e.kind == "car" and e.pos.distance_to(P.pos) < 4: c = e
-	ok("car stands there", c != null and c.solid.size() == 1 and W.free_at(P.pos.x, P.pos.z, 0)); var b := dummy(0, P.pos + Vector3(30, 0, 0)); c.pos = c.pos; mount(c); P.ride.v = 15.0; b.pos = P.pos + Vector3(-sin(P.ride.yaw), 0, -cos(P.ride.yaw)) * 4; await run(.4); ok("runs people over", b.hp < 100 or b.down, b.hp)
+	ok("car stands there", c != null and c.solid.size() == 1 and W.free_at(P.pos.x, P.pos.z, 0)); var b := dummy(0, P.pos + Vector3(30, 0, 0)); c.pos = c.pos; mount(c); var fr := 0.0
+	for i in W.within(P.pos.x, P.pos.z, 120):      # a free stretch of street
+		var u := W.nodes[W.links[i]] - W.nodes[i]; var y := atan2(-u.x, -u.z); var r := W.ray(W.nodes[i] + Vector3(0, .8, 0), Vector3(-sin(y), 0, -cos(y)), 60); var l_: float = r.t if r else 60.0
+		if l_ > fr: fr = l_; P.pos = W.nodes[i]; P.ride.yaw = y
+	P.ride.v = 15.0; b.pos = P.pos + Vector3(-sin(P.ride.yaw), 0, -cos(P.ride.yaw)) * 4; await run(.4); ok("runs people over", b.hp < 60 or b.down, b.hp)
 	P.hp = 100; P.armor = 100; P.ride.l.hp = 1; damage(P, 10, bots[4]); await run(.3); ok("blows up", P.ride.is_empty() and not loot.has(c), "hp %.0f" % P.hp)
 var R_ := RandomNumberGenerator.new()
 
@@ -367,3 +373,28 @@ func t_newpics() -> void:
 	P.pos = e.pos + Vector3(cos(e.yaw), 0, -sin(e.yaw)) * 4.8; P.yaw = e.yaw + PI / 2 + .3; P.pos.y = Ter.H(P.pos.x, P.pos.z); await snap("n4car", .6); mount(e); await run(1); await snap("n5drive", .1); keys[KEY_W] = true; await run(1.5); await snap("n6drive", .1); keys[KEY_W] = false; P.ride.v = 0; dismount(); await run(.3); show_map(true); gear.scan = 9; await snap("n7map", .1); show_map(false)
 	ok("pictures", true)
 func burst(p: Vector3) -> void: gear.burst_smoke(p)
+
+func t_weather() -> void:
+	await arena(); var want := {"day": [0.0, 1.0], "dusk": [.5, .9], "night": [1.0, .6], "rain": [.3, .72]}
+	for k in want: weather.make(k); await run(.6); ok(k, sight == want[k][1] and weather.rain.visible == (k == "rain"), sight)
+	await run(1.5); var c := cam.position; var hit := 0
+	for i in 60: await frames(1)
+	for x in range(-10, 11): for z in range(-10, 11):
+		var a := floori(c.x / .75) + x; var b := floori(c.z / .75) + z; var h := W.ray(Vector3((a + .5) * .75, c.y + 60, (b + .5) * .75), Vector3.DOWN, 90); var y: float = h.position.y if h else -500.0
+		if absf(weather.tops[posmod(b, 32) * 32 + posmod(a, 32)] - y) < .1: hit += 1
+	ok("rain knows the roofs", hit > 420, "%d of 441" % hit); ok("rain is heard", sfx.rain.playing); weather.make("night"); await frames(40); ok("rain stops", not sfx.rain.playing and not weather.rain.visible); ok("lamps found", weather.at.size() > 40, weather.at.size())
+	var d := open_dir(); var b := dummy(0, P.pos + d * 52); b.pos.y = Ter.H(b.pos.x, b.pos.z); b.yaw = atan2(d.x, d.z); b.k = "rifle"; grace = 0; var clear_ := sees(b.eye(), P.eye()); b.think = 0; b.sense(); var a := b.tgt == P; press(KEY_L); await frames(4); b.tgt = null; b.pos = P.pos + d * 52; b.sense(); ok("dark hides, the light gives away", clear_ and not a and b.tgt == P, "%s %s %s" % [clear_, a, b.tgt == P])
+	Config.sky = "any"; var o := {}
+	for i in 300: var k := Weather.pick(); o[k] = o.get(k, 0) + 1
+	ok("all kinds come", o.size() == 4, o); Config.sky = "night"; lobby(); ok("the chosen one", weather.kind == "night")
+func t_rank() -> void:
+	ok("start", Profile.rank() == 0 and not Profile.opened(1)); ok("steps", Profile.rank(399) == 0 and Profile.rank(400) == 1 and Profile.rank(1200) == 2 and Profile.rank(10000000) == 15); Profile.choose(3); ok("closed colours stay closed", Profile.d.skin == 0)
+	Config.squad = 3; await arena(); P.kills = 4; dmg = 520; P.saves = 1; P.place = 6; finish(false, bots[0]); await run(4, func(): return menu.page == "end"); ok("points", Profile.d.xp == Profile.last.xp and Profile.d.xp > 500 and Profile.d.games == 1, Profile.last); ok("rank up", Profile.last.b == 1 and Profile.last.open == ["חול"])
+	menu.open("prof", 2); menu.key(KEY_ENTER); ok("chosen in the menu", Profile.d.skin == 1 and menu.page == "prof"); menu.pick(9); menu.key(KEY_ENTER); ok("closed one refused", Profile.d.skin == 1); vm.arm(Guns.make("rifle")); await frames(2); var n := 0
+	for m in ViewModel.vmats.values(): if m is ShaderMaterial and m.get_shader_parameter("paint").a == 1: n += 1
+	ok("the weapon is painted", n > 0, n); menu.open("main"); ok("menu", menu.btns.size() == 9, menu.btns.size())
+func t_skypics() -> void:
+	RenderingServer.render_loop_enabled = false; Config.squad = 0; await arena(); P.hp = 100; var d := open_dir(); P.yaw = atan2(-d.x, -d.z); P.pitch = .03; weather.make("dusk"); await snap("w_dusk", 1.2); weather.make("rain"); await snap("w_rain", 1.2); weather.make("night"); await snap("w_night", 1.5); weather.toggle(); P.yaw += 1.2; await snap("w_torch", 1); weather.make("day"); P.yaw = -2.2; P.slots[0] = Guns.make("rifle"); Profile.d.skin = 5; vm.arm(P.slot()); await snap("w_red", 1.2); Profile.d.skin = 9; ViewModel.paint(); P.slots[0] = Guns.make("smg"); vm.arm(P.slot()); await snap("w_raanana", 1); ok("pictures", true)
+func t_menupics() -> void:
+	RenderingServer.render_loop_enabled = false; await snap("k_main", .5); Profile.d.merge({xp = 9000, games = 14, wins = 2, kills = 41, dmg = 8800, saves = 6, time = 7000, best = 1, most = 9, skin = 2}, true); menu.open("prof"); await snap("k_prof", .2)
+	Config.squad = 3; await arena(); P.kills = 4; dmg = 520; P.saves = 1; P.place = 6; P.slots[0] = Guns.make("rifle"); vm.arm(P.slot()); await snap("k_gun", 1); finish(false, bots[0]); await run(4, func(): return menu.page == "end"); await snap("k_end", .2); Config.sky = "rain"; lobby(); await snap("k_lobby", .5); ok("pictures", true)

@@ -37,6 +37,7 @@ func _init() -> void:
 	fl.mesh = st.commit(); var f := StandardMaterial3D.new(); f.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; f.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; f.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; f.albedo_texture = load("res://assets/pics/flash.webp"); f.albedo_color = Color(3, 2.4, 1.5); f.cull_mode = BaseMaterial3D.CULL_DISABLED; f.use_z_clip_scale = true; f.z_clip_scale = .1; fl.material_override = f; fl.visible = false
 	g.add_child(knife); knife.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; put(knife, Gear.mesh("knife")); knife.visible = false
 	arms = load("res://models/troop0.scn").instantiate(); add_child(arms); arms.rotation.y = PI; arms.position = Vector3(0, -1.66, .04); var m: MeshInstance3D = arms.get_node("Mesh"); m.mesh = load("res://models/arms.res"); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.custom_aabb = AABB(Vector3(-3, -3, -3), Vector3(6, 6, 6))
+	for e in [body, mag, supp, grip, red, fl, knife, m]: e.layers = 2      # the light on the weapon does not fall on the weapon itself
 	rig = Rig.new(arms); rig.curl("R", .95, true); rig.curl("L", .8)
 
 func put(e: MeshInstance3D, m: Mesh) -> void:
@@ -48,7 +49,14 @@ func put(e: MeshInstance3D, m: Mesh) -> void:
 			else: var b := ShaderMaterial.new(); b.shader = load("res://shaders/gun_view.gdshader"); vmats[a] = b
 		e.set_surface_override_material(i, vmats[a])
 
+## the colour the player has chosen for all weapons
+static func paint() -> void:
+	var s: Array = Profile.SKINS[Profile.d.skin]
+	for m in vmats.values():
+		if m is StandardMaterial3D: m.albedo_color = Color.WHITE.lerp(Color(s[2].r * 1.7 + .12, s[2].g * 1.7 + .12, s[2].b * 1.7 + .12), s[4]); continue
+		m.set_shader_parameter("paint", Color(s[2], s[4])); m.set_shader_parameter("paint2", s[3])
 func arm(s: Dictionary) -> void:
+	paint.call_deferred()
 	k = s.k; var x: Dictionary = s.x; has = x; var i := Guns.info(k); put(body, Guns.mesh(k, "body")); put(mag, Guns.mesh(k, "mag")); supp.visible = x.has("supp"); grip.visible = x.has("grip"); mag.scale = Vector3(1, 1.3 if x.has("mag") else 1.0, 1.12 if x.has("mag") and k != "lmg" else 1.0)
 	lh = Guns.left(k); var my := .04 if k == "pistol" else .044 if k == "sniper" else .036; supp.position = Vector3(0, my, i.mz - .06); grip.position = Vector3(0, 0.0 if k == "smg" else .008, lh.z + (.02 if k == "smg" else -.04)); fl.position = Vector3(0, .036, i.mz - .03)
 	red.visible = k in ["rifle", "smg", "lmg", "dmr"]; red.position = Vector3(0, Guns.GUNS[k].sight, -.08 if k == "smg" else -.1 if k == "dmr" else -.09); draw = 1

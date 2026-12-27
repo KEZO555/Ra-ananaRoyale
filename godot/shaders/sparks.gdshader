@@ -2,6 +2,7 @@
 shader_type spatial;
 render_mode unshaded, fog_disabled, shadows_disabled, cull_disabled, depth_draw_never;
 uniform float now;
+uniform float dim = 1.;      // dust and smoke are darker at night, sparks are not
 uniform sampler2D flash : source_color;
 varying vec4 col; varying float kind;
 void vertex() {
@@ -13,5 +14,5 @@ void vertex() {
 }
 void fragment() {
 	if (kind > .5) { vec4 f = texture(flash, UV); ALBEDO = col.rgb * f.rgb; ALPHA = f.a * dot(f.rgb, vec3(.34)); }
-	else { ALBEDO = col.rgb; ALPHA = smoothstep(1., .1, length(UV - .5) * 2.) * col.a; }
+	else { ALBEDO = col.rgb * (max(col.r, col.g) > 1. ? 1. : dim); ALPHA = smoothstep(1., .1, length(UV - .5) * 2.) * col.a; }
 }

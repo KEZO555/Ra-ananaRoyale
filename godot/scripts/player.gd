@@ -38,6 +38,7 @@ var dir_t := 0.0
 var hm_t := 0.0
 var hm_c := Color.WHITE
 var place := 0
+var saves := 0            # friends helped up
 func _init() -> void: is_p = true; name = "אתה"
 func eye() -> Vector3: return pos + Vector3(0, eye_h, 0)
 func slot() -> Dictionary: return slots[cur]

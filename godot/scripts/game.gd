@@ -34,9 +34,11 @@ var P := Player.new()
 var gear := Gear.new()
 var cars := Cars.new()
 var zips := Zips.new()
+var weather := Weather.new()
 var zip_at := []         # the cable within reach
 var look_t := 0.0        # the mouse was moved a moment ago
 var squad := 0            # friends beside the player in this match
+var trail := PackedVector3Array()      # where the player has walked, for the friends
 var sight := 1.0          # how far everybody sees: less at night and in rain
 var aid_at: Person        # a wounded friend within reach
 var spec: Person          # whom the picture follows after the player is out
@@ -101,14 +103,14 @@ var slow_n := 0
 const EYE := Vector3(345, 0, 258)
 
 func _ready() -> void:
-	Config.load_it(); process_mode = Node.PROCESS_MODE_ALWAYS
+	Config.load_it(); Profile.load_it(); process_mode = Node.PROCESS_MODE_ALWAYS
 	if Config.full and not auto_run: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	gear.G = self; cars.G = self; zips.G = self; add_child(zips); hud = Hud.new(); hud.G = self; menu = Menu.new(); menu.G = self; add_child(W); cam.near = .06; cam.far = 7000; add_child(cam); cam.add_child(vm); cam.make_current(); vm.visible = false
 	var cl := CanvasLayer.new(); add_child(cl); hud.setup(cl); menu.setup(cl); state = "load"; W.progress.connect(func(s, p): menu.loading(s, p))
 	sfx.vol = Config.vol; add_child(sfx); add_child(fx); diff = Config.DIFF[Config.diff][1]
 	await get_tree().process_frame
 	await W.build(Config.q)
-	stops = W.D.stops; hud.ready_map(); indoor = W.spots.size()
+	add_child(weather); weather.setup(self); weather.make("day"); stops = W.D.stops; hud.ready_map(); indoor = W.spots.size()
 	for h in W.halls.list: W.spots.append(h.spot())
 	attic = W.spots.size()
 	for h in W.halls.list: if h.st: W.spots.append(h.loft()); lofts.append(h.H)
@@ -322,7 +324,7 @@ func go_to(i: int) -> void:
 	stop_i = posmod(i, stops.size()); var s: Dictionary = stops[stop_i]; P.pos = W.ph.resolve(Vector3(s.x, Ter.H(s.x, s.z), s.z), .4, 1.8); P.pos.y = Ter.H(P.pos.x, P.pos.z); P.vel = Vector3.ZERO; P.on = true; P.crouch = false; P.slide = 0; P.lift = 0; P.jp = false; var dx: float = s.tx - P.pos.x; var dz: float = s.tz - P.pos.z; P.yaw = atan2(-dx, -dz); P.pitch = atan2(s.ty + Ter.H(s.tx, s.tz) - P.pos.y - 1.66, Vector2(dx, dz).length()); big(s.n, 2.6)
 func start_tour(i := 0) -> void:
 	if tour and state == "pause": resume(); go_to(i); return
-	clear(); tour = true; all = [P]; zone.merge({x = 0.0, z = 0.0, r = 1e5, nr = 0.0, i = 0, phase = "end", left = 0.0}, true); reset(); P.mode = ""; plane.visible = false; chute.visible = false; play(); go_to(i)
+	clear(); tour = true; weather.make("day" if Config.sky == "any" else Config.sky); all = [P]; zone.merge({x = 0.0, z = 0.0, r = 1e5, nr = 0.0, i = 0, phase = "end", left = 0.0}, true); reset(); P.mode = ""; plane.visible = false; chute.visible = false; play(); go_to(i)
 
 # ---------- match
 func clear() -> void:
@@ -333,7 +335,7 @@ func clear() -> void:
 	if not P.ride.is_empty(): P.ride.l.g.queue_free(); P.ride = {}
 	sfx.ride(-1); seed_ = randi() % 1000000; supply = null; mark_at = null; near_gun = null
 	for n in nades: n.m.queue_free()
-	nades.clear(); gear.clear(); zips.clear(); sfx.loop(sfx.cable, 0); spec = null; aid_at = null; downs = 0; later.clear(); t = 0; over = false; dmg = 0; grace = 1e9; hood = ""; feed.clear(); shop(false); show_map(false)
+	nades.clear(); gear.clear(); trail.clear(); zips.clear(); sfx.loop(sfx.cable, 0); spec = null; aid_at = null; downs = 0; later.clear(); t = 0; over = false; dmg = 0; grace = 1e9; hood = ""; feed.clear(); shop(false); show_map(false)
 
 func reset() -> void:
 	var p := P.pos; P = Player.new(); P.pos = p; P.armor = 50; P.mode = "plane"; P.plates = 1; P.meds = 1; P.nades = 1; P.smokes = 1; P.flashes = 1; P.team = 1 if squad else 0; P.money = 300; P.slots = [Guns.make("pistol"), null, null]; P.res = {"קל": 60, "רובה": 0, "כבד": 0, "רימונים": 0}; vm.arm(P.slot()); cam.rotation = Vector3.ZERO
@@ -345,7 +347,7 @@ func cover(x: float, z: float) -> float:
 	for i in 40: var a := i * 2.4; var r := R0 * sqrt((i + .5) / 40); n += 1 if W.hood_at(x + cos(a) * r, z + sin(a) * r) > 0 else 0
 	return n / 40.0
 func lobby() -> void:
-	squad = Config.squad; clear(); reset(); var c: Array = W.D.centers.pick_random()
+	squad = Config.squad; clear(); reset(); weather.make(Weather.pick()); var c: Array = W.D.centers.pick_random()
 	while cover(c[0], c[1]) < .78: c = W.D.centers.pick_random()
 	var n := W.nodes[W.nearest(c[0], c[1])]; zone.merge({x = n.x, z = n.z, r = R0, i = 0, tick = 0.0}, true); next_zone(); drops = W.within(zone.x, zone.z, R0 * .92)
 	var a := randf() * TAU; var o := (randf() - .5) * 500; pl = {d = Vector3(cos(a), 0, sin(a)), x = n.x - sin(a) * o, z = n.z + cos(a) * o, t = 0.0}; wait = 20; state = "lobby"; hud.root.visible = false; menu.lobby(); free_mouse()
@@ -454,6 +456,7 @@ func press(c: int) -> void:
 		P.crouch = not P.crouch
 		if P.crouch and Vector2(P.vel.x, P.vel.z).length() > 5.4 and P.on: P.slide = .75; P.vel.x *= 1.45; P.vel.z *= 1.45; sfx.play("slide")
 	if c == KEY_SPACE: P.jp = true
+	if c == KEY_L: weather.toggle()
 	if tour: return
 	if shop_on:
 		if c >= KEY_1 and c <= KEY_9: buy(c - KEY_1); return
@@ -654,6 +657,7 @@ func knock(a: Person, by: Person) -> void:
 func aid(o: Person, dt: float) -> void:
 	o.aid_t = t; o.help += dt / 4
 	if o.help < 1: return
+	if o == aid_at: P.saves += 1
 	o.down = false; o.help = 0; o.hp = 50; o.downer = null; sfx.at("heal", o.pos, 0, 40)
 	if o == P: big("חזרת לקרב", 1.5); vm.draw = 1; P.on = true
 	elif o.friend(P): big("%s חזר לקרב" % o.name, 1.2)
@@ -694,6 +698,7 @@ func zip_off() -> void: P.zip = {}; sfx.loop(sfx.cable, 0)
 func finish(w: bool, by: Person) -> void:
 	if over: return
 	over = true; win = w; shop(false); show_map(false); end_info = {t = t, by = by.name if by and by != P else ""}; if w: P.place = 1
+	Profile.add({place = clampi(P.place, 1, (NB + 1) / (squad + 1)), of = (NB + 1) / (squad + 1), kills = P.kills, dmg = dmg, saves = P.saves, time = t, win = w})
 	if w: big("ניצחון", 3.2); sfx.play("win")
 	after(3.2 if w else 2.2, func():
 		if not over or not state in ["play", "pause"]: return
@@ -856,8 +861,12 @@ func walk(dt: float, s: Dictionary, g: Dictionary, f: float, r: float, wx: float
 func step(dt: float) -> void:
 	t += dt; upd_later()
 	if not tour: upd_zone(dt)
-	if P.alive: upd_player(dt)
 	if not tour: zips.update(P.pos, dt)
+	if squad and P.alive and P.mode == "" and P.on and P.ride.is_empty():
+		var g := trail[-1].distance_to(P.pos) if trail.size() else 99.0
+		if g > 8: trail.clear()
+		if g > 1.4: trail.append(P.pos); if trail.size() > 160: trail = trail.slice(40)
+	if P.alive: upd_player(dt)
 	else:
 		vm.visible = false; msg = ""
 		if spec == null or not spec.alive:
@@ -916,5 +925,5 @@ func city() -> void:
 	var air := state == "play" and P.mode != ""; var p := P.pos if state in ["play", "pause"] else eye0(); var h := cam.position.y - Ter.H(cam.position.x, cam.position.z)
 	var lead := air or not P.ride.is_empty()
 	if not (air and (P.mode == "plane" or h > 390)): W.stream(p.x + (P.vel.x * 2 if lead else 0.0), p.z + (P.vel.z * 2 if lead else 0.0))
-	W.grass.update(cam.position, h > 45); W.halls.update(cam.position, h > 45, get_process_delta_time()); W.near_models(cam.position, h > 70)
+	W.grass.update(cam.position, h > 45); W.halls.update(cam.position, h > 45, get_process_delta_time()); W.near_models(cam.position, h > 70); weather.update(get_process_delta_time(), h > 70)
 	W.sun.directional_shadow_max_distance = lerpf({"low": 120.0, "med": 220.0, "high": 420.0}[W.q], 1400, clampf((h - 60) / 250, 0, 1))

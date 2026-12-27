@@ -36,6 +36,10 @@ var lead: Person         # whom this one follows
 var help_to: Person      # a wounded friend to go to
 var idx := 0             # which of the followers
 var stay := false        # told to wait here
+var goal_ := Vector3(1e9, 0, 0)      # where chase() is going, and since when
+var goal_t := -99.0
+var lost := 0            # tries from the same spot without getting on
+var try_at := Vector3(1e9, 0, 0)
 var fol := 0.0           # when to look again where the leader is
 var at_ := Vector3()     # where the opponent was last seen
 var cov := Vector3()     # a place behind something
@@ -83,8 +87,34 @@ func wander(x: float, z: float) -> void:
 func place() -> void: s.position = pos; s.rotation.y = yaw
 func flat(q: Vector3) -> float: return Vector2(q.x - pos.x, q.z - pos.z).length()
 ## straight there when nothing is in the way, else along the streets
+func direct(a: Vector3, q: Vector3) -> bool: return absf(q.y - a.y) < 2.2 and Vector2(q.x - a.x, q.z - a.z).length() < 40 and G.W.los(a + Vector3(0, .6, 0), q + Vector3(0, .6, 0)) and G.W.los(a + Vector3(0, 1.4, 0), q + Vector3(0, 1.4, 0))
+## after somebody who moves. A way that still leads there is walked to its end: a new one every second starts at the nearest corner, behind, and one runs to and fro
+func chase(q: Vector3, every: float) -> void:
+	if fol > 0: return
+	fol = every
+	if pi_ < path.size() and goal_.distance_to(q) < 8 and G.t - goal_t < 9 and not direct(pos, q): return
+	goal_ = q; goal_t = G.t; lost = lost + 1 if pos.distance_to(try_at) < 1.5 else 0; try_at = pos
+	if lost > 4 and G.trail.size() > 9 and friend(G.P):      # no way at all: beside the player again, but never before their eyes
+		var c: Vector3 = G.trail[-9]
+		if not G.cam.is_position_in_frustum(c + Vector3(0, 1, 0)) and not G.cam.is_position_in_frustum(pos + Vector3(0, 1, 0)): pos = c; vel = Vector3.ZERO; path = PackedVector3Array(); pi_ = 0; lost = 0; return
+	if direct(pos, q) or G.W.halls.home(q) or G.W.halls.home(pos): near_go(q); return
+	if friend(G.P) and crumbs(pos, PackedVector3Array()): return
+	near_go(q)
+	if path.is_empty(): return
+	if direct(path[-1], q): path.append(q)
+	elif friend(G.P): crumbs(path[-1], path)
+## the streets end at the gardens: from there on in the footsteps of the player, beginning with the last one seen from a
+func crumbs(a: Vector3, before: PackedVector3Array) -> bool:
+	var T: PackedVector3Array = G.trail; var i := T.size() - 1
+	while i >= 0:
+		if direct(a, T[i]):
+			var k := before.size(); path = before.duplicate(); path.append_array(T.slice(i))
+			if k == 0: pi_ = 0; t0 = path.size(); t1 = t0; off = 0
+			return true
+		i -= 3
+	return false
 func near_go(q: Vector3) -> void:
-	if absf(q.y - pos.y) < 2.2 and flat(q) < 40 and G.W.los(pos + Vector3(0, .6, 0), q + Vector3(0, .6, 0)) and G.W.los(pos + Vector3(0, 1.4, 0), q + Vector3(0, 1.4, 0)): path = PackedVector3Array([q]); pi_ = 0; t0 = 1; t1 = 1; off = 0
+	if direct(pos, q): path = PackedVector3Array([q]); pi_ = 0; t0 = 1; t1 = 1; off = 0
 	else: go(q.x, q.z, q.y)
 
 ## a place a few steps away that cannot be seen from there
@@ -188,15 +218,17 @@ func update(dt: float) -> void:
 		if help_to:
 			quick = true; var q := flat(help_to.pos)
 			if q < 1.5 and absf(help_to.pos.y - pos.y) < 1.5: still = true; crouch = true; G.aid(help_to, dt)
-			elif fol < 0 or pi_ >= path.size(): fol = 2.0; near_go(help_to.pos)
+			else:
+				if pi_ >= path.size(): fol = minf(fol, .3)
+				chase(help_to.pos, 1.0)
 			if help_to.is_p and smokes > 0 and q < 16 and G.t - help_to.last_hit < 9: smokes -= 1; throw_at(help_to.pos, "smoke")
 		elif lead and lead.alive and lead.mode in ["", "car", "zip"] and not (stay and mate) and not (out and not mate):
 			var q := flat(lead.pos); quick = q > (11.0 if mate else 22.0); var keep := 5.0 if mate else 9.0
 			if mate and q > 110 and not G.cam.is_position_in_frustum(pos + Vector3(0, 1, 0)): catch_up()
 			if fol < 0 and (q > keep * 1.6 or absf(lead.pos.y - pos.y) > 2):
-				fol = 1.0 if q < 40 else 2.5; var a := idx * 2.1 + lead.yaw + 2.2; var x := lead.pos.x + cos(a) * keep * .6; var zz := lead.pos.z + sin(a) * keep * .6
+				var a := idx * 2.1 + lead.yaw + 2.2; var x := lead.pos.x + cos(a) * keep * .6; var zz := lead.pos.z + sin(a) * keep * .6
 				if W.halls.home(lead.pos) or not W.open_at(x, zz, .5): x = lead.pos.x + cos(a); zz = lead.pos.z + sin(a)
-				near_go(Vector3(x, W.ph.ground(x, zz, lead.pos.y) if absf(lead.pos.y - Ter.H(lead.pos.x, lead.pos.z)) > 1.5 else Ter.H(x, zz), zz))
+				chase(Vector3(x, W.ph.ground(x, zz, lead.pos.y) if absf(lead.pos.y - Ter.H(lead.pos.x, lead.pos.z)) > 1.5 else Ter.H(x, zz), zz), 1.0 if q < 40 else 2.5)
 			elif q <= keep * 1.6 and pi_ >= path.size(): still = true; if mate: yaw += clampf(turn(yaw, lead.yaw + (idx - 1) * 1.1), -dt * 2, dt * 2)
 		elif stay and mate: still = true
 		elif (out or nout) and zone != zi: zone = zi; var a := randf() * TAU; var q: float = z.nr * .6 * sqrt(randf()); go(z.nx + cos(a) * q, z.nz + sin(a) * q)
@@ -276,6 +308,7 @@ func sense() -> void:
 	for o: Person in G.all:
 		if o == self or not o.alive or o.mode != "" or friend(o): continue
 		var dx := o.pos.x - me.x; var dz := o.pos.z - me.z; var d := sqrt(dx * dx + dz * dz)
+		if o.is_p and G.sight < 1 and G.weather.torch.visible: d /= 1.45      # a light in the dark is seen from far
 		if o.down: d *= 2.5      # those still standing first
 		if d > m or (not o.is_p and d > near) or (o.is_p and G.t < G.grace): continue
 		if absf(turn(yaw, atan2(-dx, -dz))) > 1.25 and d > 7 and G.t - o.loud >= 1.2 and by != o: continue

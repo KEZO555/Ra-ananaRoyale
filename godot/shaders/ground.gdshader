@@ -5,6 +5,7 @@ uniform sampler2D grass : source_color, repeat_enable, filter_linear_mipmap_anis
 uniform sampler2D grass_n : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D pav : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D mask : repeat_disable, filter_linear_mipmap;
+global uniform float wet;
 uniform vec4 area;   // x0, z0, width, depth
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz; }
 void fragment() {
@@ -12,6 +13,6 @@ void fragment() {
 	float nn = n2(g * .12) * .5 + n2(g * .6) * .3 + n2(g * 3.) * .2, gr = smoothstep(.42, .5, mk + (nn - .5) * .7);
 	vec3 p = texture(pav, g / 1.25).rgb; p = mix(vec3(dot(p, vec3(.33))), p, .45) * vec3(1.75, 1.7, 1.6);
 	vec3 a = texture(grass, g / 3.).rgb * mix(vec3(.74, .75, .6), vec3(.66, .74, .5), smoothstep(.55, .95, mk)) * mix(.75, 1.25, nn);
-	ALBEDO = mix(p, a, gr); ROUGHNESS = 1.; SPECULAR = .2;
+	ALBEDO = mix(p, a, gr) * mix(1., .66, wet); ROUGHNESS = mix(1., mix(.45, .8, gr), wet); SPECULAR = .2;
 	NORMAL = bump(NORMAL, VERTEX, vec2(g.x, -g.y) / 3., (texture(grass_n, g / 3.).xy * 2. - 1.) * gr);
 }
