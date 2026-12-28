@@ -17,7 +17,7 @@ Heights: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airb
 אותיות: Noto Sans Hebrew, © 2022 The Noto Project Authors, רישיון SIL Open Font License 1.1
 
 המשחק נבנה במנוע Godot, © Godot Engine contributors, רישיון MIT, godotengine.org/license"
-const TITLE := {"set": "הגדרות", "keys": "מקשים", "cred": "קרדיטים", "tour": "סיור ברעננה", "prof": "דרגה וצבעי נשק", "pause": "הפסקה"}
+const TITLE := {"set": "הגדרות", "keys": "מקשים", "cred": "קרדיטים", "tour": "סיור ברעננה", "net": "משחק עם חבר", "room": "משחק עם חבר", "prof": "דרגה וצבעי נשק", "pause": "הפסקה"}
 const W0 := 500.0          # width of the column of lines
 var G: Game
 var root := Control.new()
@@ -38,6 +38,7 @@ var cur := 0
 var loaded_q := ""
 var end_at := 0.0
 var clock := 0.0
+var seen := 0             # the state of the network this page shows
 var opened_at := 0.0
 var load_s := ""
 var load_p := 0.0
@@ -127,13 +128,21 @@ func setup(cl: CanvasLayer) -> void:
 	for e in [["scroll", .08], ["grabber", .4], ["grabber_highlight", .6], ["grabber_pressed", .7]]: var s := StyleBoxFlat.new(); s.bg_color = Color(UI.PAPER, e[1]); s.content_margin_left = 2.5; s.content_margin_right = 2.5; b.add_theme_stylebox_override(e[0], s)
 
 func loading(s: String, p: float) -> void: page = "load"; root.visible = true; load_s = s; load_p = p; body.visible = false; lob.visible = false; load_q = maxf(load_q, p - .12); back_.queue_redraw()
-func close() -> void: root.visible = false; page = ""; G.stage.leave()
+func close() -> void: G.net.search(false); root.visible = false; page = ""; G.stage.leave()
 
 func pages(p: String) -> Array:
 	var back := func(_d): open(from)
 	match p:
-		"main": return [["התחלת משחק", func(_d): G.lobby()], ["משחקים", func(d): Config.squad = posmod(Config.squad + d, 4); Config.save(); G.stage.team(); open("main", cur), Config.TEAM[Config.squad], true], ["שעה ומזג אוויר", func(d): var k := Weather.NAMES.keys(); Config.sky = k[posmod(k.find(Config.sky) + d, k.size())]; Config.save(); mood(); open("main", cur), Weather.NAMES[Config.sky], true], ["דרגה וצבעי נשק", func(_d): open("prof"), Profile.RANKS[Profile.rank()]], ["סיור ברעננה", func(_d): open("tour"), "בלי יריבים"], ["הגדרות", func(_d): open("set")], ["מקשים", func(_d): open("keys")], ["קרדיטים", func(_d): open("cred")], ["יציאה", func(_d): G.get_tree().quit()]]
+		"main": return [["התחלת משחק", func(_d): G.lobby()], ["משחק עם חבר", func(_d): open("room" if G.net.peer else "net"), G.net.other], ["משחקים", func(d): Config.squad = posmod(Config.squad + d, 4); Config.save(); G.stage.team(); open("main", cur), Config.TEAM[Config.squad], true], ["שעה ומזג אוויר", func(d): var k := Weather.NAMES.keys(); Config.sky = k[posmod(k.find(Config.sky) + d, k.size())]; Config.save(); mood(); open("main", cur), Weather.NAMES[Config.sky], true], ["דרגה וצבעי נשק", func(_d): open("prof"), Profile.RANKS[Profile.rank()]], ["סיור ברעננה", func(_d): open("tour"), "בלי יריבים"], ["הגדרות", func(_d): open("set")], ["מקשים", func(_d): open("keys")], ["קרדיטים", func(_d): open("cred")], ["יציאה", func(_d): G.get_tree().quit()]]
 		"pause": return [["המשך", func(_d): G.resume()]] + ([["מעבר למקום אחר", func(_d): open("tour")]] if G.tour else []) + [["הגדרות", func(_d): open("set")], ["מקשים", func(_d): open("keys")], ["יציאה לתפריט", func(_d): G.quit_match()]]
+		"net":
+			var o := [["חזרה", back], ["השם שלך", func(_d): write("name")], ["פתיחת משחק", func(_d): Config.save(); open("room" if G.net.open_room() else "net", 0), "החבר מצטרף אליך"]]
+			for k in G.net.found: var f: Array = G.net.found[k]; o.append(["הצטרפות אל %s" % f[0], func(_d): enter(f[1]), "" if f[4] else "גרסה אחרת"])
+			o.append_array([["לפי כתובת", func(_d): write("addr")], ["התחברות לכתובת", func(_d): enter(Config.addr)]]); return o
+		"room":
+			var N := G.net; var o := []
+			if N.server: o = [["להתחיל לשחק" if N.link else "מחכים לחבר", func(_d): if N.link: G.lobby() else: G.sfx.play("no"), "רווח" if N.link else ""], ["משחקים", func(d): Config.squad = posmod(maxi(1, Config.squad) - 1 + d, 3) + 1; Config.save(); G.stage.team(); open("room", cur), Config.TEAM[maxi(1, Config.squad)], true], ["שעה ומזג אוויר", func(d): var k := Weather.NAMES.keys(); Config.sky = k[posmod(k.find(Config.sky) + d, k.size())]; Config.save(); mood(); open("room", cur), Weather.NAMES[Config.sky], true]]
+			o.append_array([["התפריט הראשי", func(_d): open("main"), "החדר נשאר פתוח" if N.server else "נשארים מחוברים"], ["סגירת המשחק" if N.server else "ניתוק", func(_d): N.leave(); open("net")]]); return o
 		"prof":
 			var o := [["חזרה", back]]
 			for i in Profile.SKINS.size(): o.append([Profile.SKINS[i][0], func(_d): var ok := Profile.opened(i); Profile.choose(i); ViewModel.paint(); G.sfx.play("tick" if ok else "no"); if ok: open("prof", i + 1), "על הנשק" if Profile.d.skin == i else "פתוח" if Profile.opened(i) else "נפתח בדרגת %s" % Profile.RANKS[Profile.SKINS[i][1]]])
@@ -147,14 +156,50 @@ func pages(p: String) -> Array:
 			if Config.q != loaded_q: o.append(["החלת הגרפיקה", func(_d): G.get_tree().reload_current_scene(), "המשחק יתחיל מחדש" if from == "pause" else "טעינה מחדש"])
 			o.append_array([["רגישות עכבר", func(d): Config.sens = clampf(snappedf(Config.sens + d * .1, .1), .2, 3); saved(), "%.1f" % Config.sens, true], ["עוצמת קול", func(d): Config.vol = clampf(snappedf(Config.vol + d * .1, .1), 0, 1); G.sfx.volume(Config.vol); saved(), "%d%%" % roundi(Config.vol * 100), true], ["רמת הבוטים", func(d): Config.diff = posmod(Config.diff + d, 3); G.diff = Config.DIFF[Config.diff][1]; saved(), Config.DIFF[Config.diff][0], true], ["מסך מלא", func(_d): Config.full = not Config.full; DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if Config.full else DisplayServer.WINDOW_MODE_WINDOWED); saved(), "פועל" if Config.full else "כבוי"], ["חזרה", back]])
 			return o
-		"end": return [["משחק נוסף", func(_d): G.lobby(), "רווח"], ["לתפריט הראשי", func(_d): G.quit_match()]]
+		"end":
+			if G.net.on and G.net.guest: return [["מחכים לסיבוב נוסף אצל %s" % G.net.other, func(_d): G.sfx.play("no")], ["לתפריט הראשי", func(_d): G.quit_match()]]
+			return [["משחק נוסף", func(_d): G.lobby(), "רווח"], ["לתפריט הראשי", func(_d): G.quit_match()]]
 	return [["חזרה", back]]
+func enter(a: String) -> void:
+	Config.save(); G.net.join(a.strip_edges()); open("room" if G.net.peer else "net")
+
+# ---------- words typed by hand: the name, and the address of the other computer
+var edit: LineEdit
+func typing() -> bool: return edit != null and is_instance_valid(edit) and edit.is_inside_tree() and edit.has_focus()
+func write(k: String) -> void:
+	for b in btns:
+		var e = b.get_node_or_null(k)
+		if e: edit = e; e.grab_focus(); e.edit(); e.caret_column = 99
+func typed(c: int) -> bool:
+	if c in [KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE]:
+		var a := edit.name == "addr" and c != KEY_ESCAPE; edit.release_focus(); Config.save()
+		if a: enter(Config.addr)
+	elif c in [KEY_UP, KEY_DOWN]: edit.release_focus(); Config.save(); pick(cur + (1 if c == KEY_DOWN else -1))
+	else: return false
+	return true
+func field(b: Row, k: String) -> void:
+	var e := LineEdit.new(); e.name = k; e.text = Config.name if k == "name" else Config.addr; e.placeholder_text = "כתבו שם" if k == "name" else "192.168.1.20"; e.max_length = 12 if k == "name" else 15; e.position = Vector2(W0 - 228, 5); e.size = Vector2(230, 36); e.focus_mode = Control.FOCUS_CLICK; e.alignment = HORIZONTAL_ALIGNMENT_CENTER; e.context_menu_enabled = false
+	e.add_theme_font_override("font", UI.semi); e.add_theme_font_size_override("font_size", 19); e.add_theme_color_override("font_color", UI.PAPER); e.add_theme_color_override("font_placeholder_color", Color(UI.DIM, .6)); e.add_theme_color_override("caret_color", UI.GOLD)
+	for q in [["normal", .25, 1], ["focus", 1.0, 2]]: var s := StyleBoxFlat.new(); s.bg_color = Color(UI.INK, .7); s.border_color = Color(UI.GOLD, q[1]); s.border_width_bottom = q[2]; e.add_theme_stylebox_override(q[0], s)
+	e.text_changed.connect(func(v: String): if k == "name": Config.name = v.strip_edges() else: Config.addr = v.strip_edges()); e.focus_entered.connect(func(): edit = e); b.add_child(e)
+## what the page about playing together says
+func net_draw(c: Panel_, t: float) -> void:
+	var N := G.net; var x := c.size.x; var ok := N.link != 0; var col := UI.GREEN if ok else UI.GOLD; var s := N.say
+	if page == "net" and s == "": s = "מחפשים משחקים פתוחים ברשת" if N.found.is_empty() else "נמצא משחק ברשת"
+	c.draw_circle(Vector2(x - 8, 14), 5 + (0.0 if ok else sin(t * 4) * 1.5), col, true, -1, true); UI.txt(c, Vector2(x - 26, 21), s, 21, UI.PAPER, 1, UI.bold)
+	if page == "net": UI.txt(c, Vector2(x, 52), "שני המחשבים צריכים להיות באותה רשת Wi-Fi", 16, UI.DIM, 1, UI.semi)
+	elif N.server and not ok:
+		var a := N.addresses(); UI.txt(c, Vector2(x, 52), "אצל החבר: משחק עם חבר, ולבחור את המשחק שלך", 16, UI.DIM, 1, UI.semi)
+		if a: UI.txt(c, Vector2(x, 80), "לא מופיע? הכתובת כאן:", 16, UI.DIM, 1, UI.semi); UI.txt(c, Vector2(x - 176, 81), a[0], 20, UI.GOLD, 1, UI.head)
+	elif ok: UI.txt(c, Vector2(x, 52), "באותו צוות. המארח מתחיל" if N.server else "אפשר לחכות גם בתפריט הראשי", 16, UI.DIM, 1, UI.semi)
+
 func saved() -> void: Config.save(); open("set", cur)
 ## the street behind the menu has the hour that was chosen
 func mood() -> void: G.weather.make("dusk" if Config.sky == "any" else Config.sky)
 
 func open(p: String, k := 0) -> void:
 	if p in ["main", "pause"]: from = p
+	G.net.search(p == "net"); seen = G.net.rev
 	var same := page == p; page = p; root.visible = true; body.visible = true; lob.visible = false; items = pages(p); btns.clear(); top.custom_minimum_size.y = {"main": 262, "end": 70}.get(p, 146)
 	if not same: opened_at = clock
 	if G.state in ["menu", "end"]: G.stage.view({"prof": "gun", "tour": "city", "end": "hero"}.get(p, "team"))
@@ -164,11 +209,13 @@ func open(p: String, k := 0) -> void:
 	if p == "keys": keys_page()
 	if p == "cred": var l := label(Label.new(), 15, UI.DIM); l.text = CRED; l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size = Vector2(W0, 0); lines.add_child(l)
 	if p == "end": end_page()
+	if p in ["net", "room"]: lines.add_child(Panel_.new(net_draw, 96))
 	if p == "prof": lines.add_child(Panel_.new(prof_draw, 236))
 	for i in items.size():
-		var it: Array = items[i]; var b := Row.new(it[0], it[2] if it.size() > 2 else ""); b.adj = it.size() > 3; b.big = i == 0 and p in ["main", "pause", "end"]; b.born = 9.0 if same else -.025 * mini(i, 12)
+		var it: Array = items[i]; var b := Row.new(it[0], it[2] if it.size() > 2 else ""); b.adj = it.size() > 3; b.big = i == 0 and (p in ["main", "pause", "end"] or (p == "room" and G.net.server)); b.born = 9.0 if same else -.025 * mini(i, 12)
 		if b.big: b.custom_minimum_size.y = 62
 		if p == "prof" and i: var s: Array = Profile.SKINS[i - 1]; b.col = Color(s[2].linear_to_srgb(), 1); b.closed = not Profile.opened(i - 1)
+		if p == "net" and it[0] in ["השם שלך", "לפי כתובת"]: field(b, "name" if it[0] == "השם שלך" else "addr")
 		lines.add_child(b); btns.append(b); b.mouse_entered.connect(func(): if cur != i: G.sfx.play("tick", -16); pick(i)); b.pressed.connect(func(): cur = i; it[1].call(-1 if b.adj and b.get_local_mouse_position().x < 60 else 1))
 	pick(mini(k, items.size() - 1)); 
 	if same: btns[cur].a = 1
@@ -187,6 +234,7 @@ func key(c: int) -> bool:
 		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: if page != "end" or G.wall > end_at: items[cur][1].call(1)
 		KEY_ESCAPE:
 			if page == "pause": G.resume()
+			elif page == "room": open("main")
 			elif page != "main" and page != "end": open(from)
 		_: return false
 	return true
@@ -231,7 +279,7 @@ class Lobby extends Control:
 	func _draw() -> void:
 		var w := size.x; var h := size.y; var x := w - 40; var G := M.G; draw_rect(Rect2(0, 0, w, h), Color("0d1012")); UI.grad(self, Rect2(w - 640, 0, 640, h), Color(UI.INK, 0), UI.INK); UI.corners(self, Rect2(M.lob_map.position, M.lob_map.size).grow(7), 26, Color(UI.PAPER, .5))
 		var s := maxf(0, G.wait); UI.txt(self, Vector2(x, 62), "הטיסה יוצאת בעוד", 19, UI.DIM, 1, UI.semi); var c := Vector2(w - 480, 82); draw_arc(c, 42, 0, TAU, 60, Color(UI.PAPER, .14), 5, true); draw_arc(c, 42, -PI / 2, -PI / 2 + TAU * s / 20, 60, UI.GOLD, 5, true); UI.txt(self, c + Vector2(0, 15), str(ceili(s)), 42, UI.PAPER, 0, UI.head)
-		UI.txt(self, Vector2(x, 112), Config.TEAM[Config.squad] + ", " + Weather.NAMES[G.weather.kind], 44, UI.PAPER, 1, UI.head); var g: Dictionary = Guns.GUNS[Config.gun]; var y := 166.0
+		UI.txt(self, Vector2(x, 112), Config.TEAM[G.squad] + (" עם %s" % G.net.other if G.net.on else "") + ", " + Weather.NAMES[G.weather.kind], 44, UI.PAPER, 1, UI.head); var g: Dictionary = Guns.GUNS[Config.gun]; var y := 166.0
 		UI.txt(self, Vector2(x, y + 24), g.n, 34, UI.GOLD, 1, UI.head); UI.txt(self, Vector2(x, y + 48), g.type, 17, UI.DIM, 1, UI.semi); UI.fit(self, Config.gun, Rect2(w - 520, y - 8, 230, 84))
 		var i := 0
 		for e in [["נזק", g.dmg * g.get("pellets", 1) / 120.0], ["קצב", g.rpm / 850.0], ["טווח", g.range / 500.0], ["דיוק", 1 - sqrt(g.spread / .05)]]: var o := Vector2(x - (i % 2) * 242, y + 84 + (i / 2) * 26); UI.txt(self, o, e[0], 15, UI.DIM, 1, UI.semi); UI.bar(self, Rect2(o.x - 222, o.y - 9, 172, 6), clampf(e[1], .04, 1), UI.PAPER, Color(1, 1, 1, .14), 3); i += 1
@@ -241,10 +289,14 @@ func make_lobby() -> void:
 	var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 8); g.add_theme_constant_override("v_separation", 8); g.size_flags_vertical = Control.SIZE_EXPAND_FILL; v.add_child(g)
 	for i in 8: var b := Card.new(Guns.KINDS[i], i + 1); b.pressed.connect(func(): G.choose(i)); g.add_child(b); cards.append(b)
 	go_b = Row.new("קופצים עכשיו", "רווח"); go_b.big = true; go_b.on = true; go_b.custom_minimum_size.y = 60; go_b.pressed.connect(func(): G.fly()); v.add_child(go_b)
-func lobby() -> void: page = "lobby"; root.visible = true; body.visible = false; lob.visible = true; G.stage.leave(); lob_map.setup(G, true); chosen()
+func lobby() -> void: G.net.search(false); go_b.t = "הקפיצה אצל %s" % G.net.other if G.net.guest else "קופצים עכשיו"; go_b.note = "" if G.net.guest else "רווח"; page = "lobby"; root.visible = true; body.visible = false; lob.visible = true; G.stage.leave(); lob_map.setup(G, true); chosen()
 func chosen() -> void: for i in 8: cards[i].on = Guns.KINDS[i] == Config.gun
 func tick() -> void:
 	if not root.visible: return
 	clock += G.get_process_delta_time(); back_.queue_redraw()
+	if seen != G.net.rev and not typing():
+		if page == "net" or page == "room": open("room" if G.net.peer else "net", cur)
+		elif page == "main": open("main", cur)
+		seen = G.net.rev
 	if page != "lobby": return
 	var s := minf(lob.size.y * .92, lob.size.x - 620); lob_map.size = Vector2(s, s); lob_map.position = Vector2((lob.size.x - 540 - s) / 2, (lob.size.y - s) / 2); lob_map.queue_redraw(); lob.queue_redraw()

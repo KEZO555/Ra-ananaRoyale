@@ -65,5 +65,6 @@ func burst_flash(p: Vector3, by: Person) -> void:
 		var e := a.eye(); var d := e.distance_to(p)
 		if d > 20 or not G.W.los(p + Vector3(0, .25, 0), e): continue
 		var f := Vector3(-sin(a.yaw), 0, -cos(a.yaw)); var v := p - e; v.y = 0; var k := (1.0 if d < 3 or f.dot(v.normalized()) > .2 else .35) * clampf(1.25 - d / 20, 0, 1)
+		if a is Puppet: continue      # its own computer knows
 		a.blind = maxf(a.blind, G.t + 4.2 * k)
 		if by == G.P and not a.is_p and k > .3: G.P.hm_c = Color.WHITE; G.P.hm_t = .28

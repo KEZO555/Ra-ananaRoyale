@@ -19,6 +19,7 @@ var making := {}          # number -> read, and being put together beside the ga
 var have := {}            # numbers that have a block at all
 var far := {}             # number -> things of the light copy
 var version := 0
+var also := []             # another place whose blocks are needed: around the friend, when this computer runs the bots
 var nodes := PackedVector3Array()
 var links := {}
 var main := PackedInt32Array()
@@ -185,7 +186,7 @@ func rect(i: int, x: float, z: float) -> float:
 
 ## returns how many blocks are still missing
 func stream(x: float, z: float) -> int:
-	for i in blocks.keys(): if rect(i, x, z) > reach + 90: drop(i)
+	for i in blocks.keys(): if rect(i, x, z) > reach + 90 and not also.any(func(e): return rect(i, e.x, e.y) < 200): drop(i)
 	var left := 0; var l := []
 	var a := int((x - Ter.X0) / CELL); var b := int((z - Ter.Z0) / CELL); var r := int(ceil(reach / CELL)) + 1
 	for j in range(maxi(0, b - r), mini(ncz, b + r + 1)):
@@ -194,6 +195,12 @@ func stream(x: float, z: float) -> int:
 			if have.has(k) and not blocks.has(k):      # one that is being made counts as missing
 				var d := rect(k, x, z)
 				if d < reach: left += 1; if not wanted.has(k) and not making.has(k): l.append([d, k])
+	for e: Vector2 in also:
+		var a2 := int((e.x - Ter.X0) / CELL); var b2 := int((e.y - Ter.Z0) / CELL)
+		for j in range(maxi(0, b2 - 1), mini(ncz, b2 + 2)):
+			for i in range(maxi(0, a2 - 1), mini(ncx, a2 + 2)):
+				var k := j * ncx + i; var d := rect(k, e.x, e.y)
+				if d < 110 and have.has(k) and not blocks.has(k) and not wanted.has(k) and not making.has(k) and not l.any(func(q): return q[1] == k): l.append([d + 1, k])
 	l.sort()
 	for e in l:
 		if wanted.size() >= 8: break

@@ -34,6 +34,8 @@ var bump := -9.0
 var gone := 0.0
 var lead: Person         # whom this one follows
 var help_to: Person      # a wounded friend to go to
+var num := 0             # place in G.bots
+var aim_ := false
 var idx := 0             # which of the followers
 var stay := false        # told to wait here
 var goal_ := Vector3(1e9, 0, 0)      # where chase() is going, and since when
@@ -54,7 +56,7 @@ var thr := 0.0           # not before this another throw
 var cut_ := 0.0          # the knife
 
 func _init(g: Game, i: int) -> void:
-	G = g; name = names[i % names.size()]; G.add_child(s); s.setup(i); yaw = randf() * 6; armor = 50.0 if randf() < 0.5 else 0.0; think = randf() * .3; skill = .65 + randf() * .6
+	G = g; num = i; name = names[i % names.size()]; G.add_child(s); s.setup(i); yaw = randf() * 6; armor = 50.0 if randf() < 0.5 else 0.0; think = randf() * .3; skill = .65 + randf() * .6
 	k = ["pistol", "smg", "rifle", "smg", "rifle", "shotgun", "lmg", "dmr"][randi() % 8]; gun = Guns.GUNS[k]; ammo = gun.mag; s.arm(k); meds = randi() % 3; nades = randi() % 3; smokes = randi() % 2; flashes = randi() % 2
 
 func drop(x: float, z: float, y: float) -> void: pos = Vector3(x, y, z); mode = "drop"
@@ -139,7 +141,7 @@ func board(v: bool) -> void:      # the leader's car
 	mode = "car" if v else ""; s.visible = not v; tgt = null; path = PackedVector3Array(); pi_ = 0; vel = Vector3.ZERO
 
 func update(dt: float) -> void:
-	var W := G.W; var D := pos.distance_to(G.cam.global_position); var far := D > 250
+	var W := G.W; var D := pos.distance_to(G.cam.global_position); var far := D > 250 and not G.net.close_to(pos, 250)
 	if far and alive:   # ten times a second is enough
 		acc += dt
 		if acc < .1: return
@@ -251,7 +253,7 @@ func update(dt: float) -> void:
 	if rl > 0:
 		rl -= dt
 		if rl <= 0: rl = 0; ammo = gun.mag
-	vel.x = Soldier.damp(vel.x, mx * sp, 8, dt); vel.z = Soldier.damp(vel.z, mz * sp, 8, dt); pos.x += vel.x * dt; pos.z += vel.z * dt
+	aim_ = aim; vel.x = Soldier.damp(vel.x, mx * sp, 8, dt); vel.z = Soldier.damp(vel.z, mz * sp, 8, dt); pos.x += vel.x * dt; pos.z += vel.z * dt
 	for o: Person in G.all:
 		var ax := pos.x - o.pos.x
 		if ax > .8 or ax < -.8 or o == self or not o.alive or o.mode != "": continue
@@ -277,7 +279,7 @@ func update(dt: float) -> void:
 		if sp > 2.9 and pos.distance_to(last) < .7:
 			jam += 1
 			if cov_t > G.t: cov_t = -9; cov_n = G.t + 8
-			if jam > 4 and D > 45: pos = W.nodes[W.nearest(pos.x, pos.z)]; path = PackedVector3Array(); pi_ = 0; zone = -1; jam = 0
+			if jam > 4 and D > 45 and not G.net.close_to(pos, 45): pos = W.nodes[W.nearest(pos.x, pos.z)]; path = PackedVector3Array(); pi_ = 0; zone = -1; jam = 0
 			elif jam > 2 and mate: jam = 0; go(lead.pos.x, lead.pos.z, lead.pos.y); fol = 4
 			if not (pi_ < t0 or pi_ >= t1) and not mate: off = (randf() - .5) * 7
 			pos.x += (randf() - .5) * .8; pos.z += (randf() - .5) * .8
@@ -308,9 +310,9 @@ func sense() -> void:
 	for o: Person in G.all:
 		if o == self or not o.alive or o.mode != "" or friend(o): continue
 		var dx := o.pos.x - me.x; var dz := o.pos.z - me.z; var d := sqrt(dx * dx + dz * dz)
-		if o.is_p and G.sight < 1 and G.weather.torch.visible: d /= 1.45      # a light in the dark is seen from far
+		if o.is_p and G.sight < 1 and (G.weather.torch.visible if o == G.P else (o as Puppet).lit): d /= 1.45      # a light in the dark is seen from far
 		if o.down: d *= 2.5      # those still standing first
-		if d > m or (not o.is_p and d > near) or (o.is_p and G.t < G.grace): continue
+		if d > m or (not o.is_p and d > near) or (o.is_p and G.t < (G.grace if o == G.P else o.safe)): continue
 		if absf(turn(yaw, atan2(-dx, -dz))) > 1.25 and d > 7 and G.t - o.loud >= 1.2 and by != o: continue
 		if G.sees(me, o.eye()): m = d; b = o
 	if b:
@@ -330,12 +332,14 @@ func shoot(dt: float, T: Person, d: float) -> void:
 	if k == "sniper": p = .42
 	if k == "shotgun": p *= 1.5 if d < 14 else .25
 	var hit := randf() < clampf(p, .04, .8); var end := e if hit else e + Vector3((randf() - .5) * 2.6, (randf() - .3) * 1.7, (randf() - .5) * 2.6); var q := (end - mz).normalized()
+	show_shot(mz, q, d, hit, T); if G.net.close_to(mz, 260): G.net.send("bshot", [num, mz, q, d, hit, G.net.id(T)], false)
+	if hit: G.damage(T, (55 * clampf(1.4 - d / 16, .1, 1) if k == "shotgun" else gun.dmg) * (.5 * G.diff if T.is_p else .4 if friend(G.P) else .15) * (1.5 if randf() < .1 else 1.0), self)
+func show_shot(mz: Vector3, q: Vector3, d: float, hit: bool, T: Person) -> void:
 	if G.cam.global_position.distance_to(mz) < 260:
 		G.fx.muzzle(mz); G.sfx.at("shot_" + k, mz, 0, 320); var h := G.W.ray(mz, q, d + 1 if hit else 200.0); var to: Vector3 = h.position if h else mz + q * (d if hit else 180.0)
 		if randf() < .7: G.fx.tracer(mz, to)
 		if h and not hit: G.fx.impact(to, h.normal)
 		if T == G.P and not hit: G.sfx.play("whiz", -6)
-	if hit: G.damage(T, (55 * clampf(1.4 - d / 16, .1, 1) if k == "shotgun" else gun.dmg) * (.5 * G.diff if T == G.P else .4 if friend(G.P) else .15) * (1.5 if randf() < .1 else 1.0), self)
 
 func die(front: bool) -> void: s.die(front); s.chute.visible = false; gone = 14; tgt = null; help_to = null; zip = {}
 ## back in the match, by parachute

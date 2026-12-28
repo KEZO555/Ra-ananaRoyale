@@ -35,11 +35,11 @@ func park(i: int, n: int) -> Game.Loot:
 func enter() -> void:
 	var i := 0
 	for b in G.bots:
-		if b.up() and b.friend(G.P) and b.mode == "" and b.pos.distance_to(G.P.pos) < 18 and not b.stay: b.board(true)
+		if b.up() and not b is Puppet and b.friend(G.P) and b.mode == "" and b.pos.distance_to(G.P.pos) < 18 and not b.stay: b.board(true)
 func leave(yaw: float) -> void:
 	var i := 0
 	for b in G.bots:
-		if b.mode != "car": continue
+		if b.mode != "car" or b is Puppet: continue
 		b.board(false); var s := [Vector3(-1.5, 0, -.6), Vector3(1.5, 0, .9), Vector3(-1.5, 0, .9)][i % 3] as Vector3; var p := G.W.ph.resolve(G.P.pos + Basis(Vector3.UP, yaw) * s, .36, 1.75); p.y = G.W.ph.ground(p.x, p.z, G.P.pos.y, .8); b.pos = p; b.fol = 1.5; b.place(); i += 1
 
 func drive(dt: float, f: float, r: float) -> void:
@@ -79,8 +79,8 @@ func drive(dt: float, f: float, r: float) -> void:
 	if l.hp <= 0: blow(l, P.by)
 
 ## behind the car, never inside a wall
-func look(dt: float) -> void:
-	var P := G.P; var R := P.ride; var c: Vector3 = P.pos + Vector3(0, TALL[R.l.n % 3] + .55, 0); var b := Basis.from_euler(Vector3(P.pitch, P.yaw, 0)); var d := (b * Vector3(0, .16, 1)).normalized(); var h := G.W.ray(c, d, 7.0); var far: float = (h.t - .3) if h else 6.6; R.cam = far if far < R.cam else Game.damp(R.cam, far, 4, dt); G.cam.position = c + d * R.cam; G.cam.rotation = Vector3(P.pitch, P.yaw, 0)
+func look(dt: float, R := G.P.ride) -> void:
+	var P := G.P; var c: Vector3 = P.pos + Vector3(0, TALL[R.l.n % 3] + .55, 0); var b := Basis.from_euler(Vector3(P.pitch, P.yaw, 0)); var d := (b * Vector3(0, .16, 1)).normalized(); var h := G.W.ray(c, d, 7.0); var far: float = (h.t - .3) if h else 6.6; R.cam = far if far < R.cam else Game.damp(R.cam, far, 4, dt); G.cam.position = c + d * R.cam; G.cam.rotation = Vector3(P.pitch, P.yaw, 0)
 	var k := minf(1.2, P.shake) * .02; G.cam.rotation += Vector3(sin(G.t * 47), cos(G.t * 61), 0) * k
 
 func hurt(l: Game.Loot, d: float, by: Person) -> void:
@@ -89,6 +89,7 @@ func hurt(l: Game.Loot, d: float, by: Person) -> void:
 	if l.hp <= 0 and (G.P.ride.is_empty() or G.P.ride.l != l): blow(l, by)
 func blow(l: Game.Loot, by: Person) -> void:
 	l.hp = -1; var p := l.pos + Vector3(0, .5, 0); var in_: bool = not G.P.ride.is_empty() and G.P.ride.l == l
+	G.net.send("blow", [l.vid])
 	if in_: G.dismount(); G.damage(G.P, 70, by if by != G.P else null)
 	if G.loot.has(l): G.take_loot(l)
 	G.explode({m = Node3D.new(), p = p, by = by, d = 150.0, shell = false, k = "nade"})

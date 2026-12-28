@@ -392,7 +392,7 @@ func t_rank() -> void:
 	Config.squad = 3; await arena(); P.kills = 4; dmg = 520; P.saves = 1; P.place = 6; finish(false, bots[0]); await run(4, func(): return menu.page == "end"); ok("points", Profile.d.xp == Profile.last.xp and Profile.d.xp > 500 and Profile.d.games == 1, Profile.last); ok("rank up", Profile.last.b == 1 and Profile.last.open == ["חול"])
 	menu.open("prof", 2); menu.key(KEY_ENTER); ok("chosen in the menu", Profile.d.skin == 1 and menu.page == "prof"); menu.pick(9); menu.key(KEY_ENTER); ok("closed one refused", Profile.d.skin == 1); vm.arm(Guns.make("rifle")); await frames(2); var n := 0
 	for m in ViewModel.vmats.values(): if m is ShaderMaterial and m.get_shader_parameter("paint").a == 1: n += 1
-	ok("the weapon is painted", n > 0, n); menu.open("main"); ok("menu", menu.btns.size() == 9, menu.btns.size())
+	ok("the weapon is painted", n > 0, n); menu.open("main"); ok("menu", menu.btns.size() == 10, menu.btns.size())
 func t_skypics() -> void:
 	RenderingServer.render_loop_enabled = false; Config.squad = 0; await arena(); P.hp = 100; var d := open_dir(); P.yaw = atan2(-d.x, -d.z); P.pitch = .03; weather.make("dusk"); await snap("w_dusk", 1.2); weather.make("rain"); await snap("w_rain", 1.2); weather.make("night"); await snap("w_night", 1.5); weather.toggle(); P.yaw += 1.2; await snap("w_torch", 1); weather.make("day"); P.yaw = -2.2; P.slots[0] = Guns.make("rifle"); Profile.d.skin = 5; vm.arm(P.slot()); await snap("w_red", 1.2); Profile.d.skin = 9; ViewModel.paint(); P.slots[0] = Guns.make("smg"); vm.arm(P.slot()); await snap("w_raanana", 1); ok("pictures", true)
 func t_menupics() -> void:
@@ -454,3 +454,165 @@ func t_models() -> void:
 		var t0 := Time.get_ticks_usec(); W.near_models(Vector3(110 + sin(i * .2) * 60, 0, 215 + cos(i * .3) * 40), false); var ms := (Time.get_ticks_usec() - t0) / 1000.0; all += ms; worst = maxf(worst, ms)
 	for k in W.full: n += W.full[k].m.visible_instance_count
 	print("dress  near models mean ms ", all / 60, " worst ", worst, " shown ", n); ok("models near the player", n > 0 and all / 60 < 8)
+
+# ---------- two copies of the game, connected: tests/net.sh. RR_ROLE is host or guest; they wait for each other with small files
+func flag(n: String, v = "1") -> void: var f := FileAccess.open(out + "/net_" + n, FileAccess.WRITE); f.store_string(var_to_str(v)); f.close()
+func has_flag(n: String) -> bool: return FileAccess.file_exists(out + "/net_" + n)
+## waits in real time, the game goes on by itself
+func till(f: Callable, sec := 20.0) -> bool:
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < sec * 1000:
+		if f.call(): return true
+		await get_tree().process_frame
+	return false
+func rest(sec: float) -> void: await till(func(): return false, sec)
+func meet(n: String, v = "1") -> Variant:      # both arrive here, and each hears what the other says
+	var me_ := "h" if OS.get_environment("RR_ROLE") == "host" else "g"; var he := "g" if me_ == "h" else "h"; flag(n + "_" + me_, v); await till(func(): return has_flag(n + "_" + he), 60); await rest(.05); return str_to_var(FileAccess.get_file_as_string(out + "/net_" + n + "_" + he))
+func still(b: Bot, p: Vector3) -> void: b.mode = ""; b.s.chute.visible = false; b.pos = p; b.pos.y = Ter.H(p.x, p.z); b.hp = 100; b.armor = 0; b.think = 1e9; b.tgt = null; b.path = PackedVector3Array(); b.wait = 1e9; b.zone = zone.i; b.vel = Vector3.ZERO; b.stay = true; b.place()
+func aim_at(p: Vector3) -> void: var v := p - P.eye(); P.yaw = atan2(-v.x, -v.z); P.pitch = atan2(v.y, Vector2(v.x, v.z).length()); P.rp = 0; P.ry = 0
+
+func t_net() -> void:
+	var H := OS.get_environment("RR_ROLE") == "host"; Config.name = "דנה" if H else "יואב"; Config.squad = 2; Engine.max_fps = 60
+	# finding each other
+	if H: ok("room opens", net.open_room()); menu.open("room"); await meet("open")
+	else:
+		net.join("abc"); ok("wrong address is refused", net.peer == null and net.say != ""); await meet("open"); menu.open("net"); ok("room is found", await till(func(): return net.found.size() == 1), net.found.values())
+		if net.found: menu.enter(net.found.values()[0][1])
+	ok("connected", await till(func(): return net.link != 0), net.say); ok("name", net.other == ("יואב" if H else "דנה"), net.other); await rest(.2); ok("page", menu.page == "room", menu.items.map(func(e): return e[0]))
+	await meet("ready")
+	if H: menu.items[0][1].call(1)
+	ok("both in the lobby", await till(func(): return state == "lobby")); var o: Dictionary = await meet("seed", {seed = seed_, x = zone.nx, sky = weather.kind, squad = squad}); ok("same match", o.seed == seed_ and absf(o.x - zone.nx) < .01 and o.sky == weather.kind and o.squad == squad, o)
+	if H: await rest(1); press(KEY_SPACE)
+	else: press(KEY_SPACE); ok("only the host starts", state == "lobby")
+	ok("both fly", await till(func(): return state == "play")); ok("everybody is there", bots.size() == NB and net.mate != null and net.mate.friend(P) and net.mate.name == net.other, bots.size())
+	ok("same names", str(await meet("names", bots.slice(0, NB - 1).map(func(b): return b.name + str(b.team)))) == str(bots.slice(0, NB - 1).map(func(b): return b.name + str(b.team))))
+	# out of the plane together
+	await till(func(): return pl.t * VP > 1240 - (0 if H else 40), 40); P.jp = true; ok("falls", await till(func(): return P.mode == "fall", 5)); ok("the friend falls too", await till(func(): return net.mate.mode == "fall", 8)); P.pitch = -1.2; ok("lands", await till(func(): return P.mode == "", 60), hood); ok("the friend lands", await till(func(): return net.mate.mode == "", 30))
+	await meet("down"); if not H: await place(net.mate.pos.x + 3, net.mate.pos.z + 1)
+	# an empty stage for the rest
+	if H: for b in bots: if not b is Puppet: still(b, Vector3(-2500 + b.num * 3, 0, -1500))
+	await meet("stage"); await place(420 if H else 423, 285); grace = 1e9; net.mate.safe = 1e9; zone.r = 5000.0; zone.nr = 4000.0; zone.left = 1e4; await rest(1.5); var q: Vector3 = await meet("pos", P.pos); ok("the friend stands where he stands", q.distance_to(net.mate.pos) < .3, q.distance_to(net.mate.pos))
+	# walking and jumping, seen by the other
+	if H:
+		await meet("walk"); var p0 := net.mate.pos; var top := 0.0; var t0 := Time.get_ticks_msec(); var worst := 0.0; var last := net.mate.pos
+		while Time.get_ticks_msec() - t0 < 3500: await get_tree().process_frame; top = maxf(top, net.mate.pos.y - Ter.H(net.mate.pos.x, net.mate.pos.z)); worst = maxf(worst, net.mate.pos.distance_to(last)); last = net.mate.pos
+		ok("seen walking", net.mate.pos.distance_to(p0) > 5, net.mate.pos.distance_to(p0)); ok("seen jumping", top > .5, top); ok("moves smoothly", worst < .6, worst); ok("speed is known", net.mate.vel.length() < .5, net.mate.vel.length())
+	else: P.yaw = PI / 2; await meet("walk"); keys[KEY_W] = true; await rest(1.5); P.jp = true; await rest(1); keys[KEY_W] = false; await rest(1)
+	q = await meet("pos2", P.pos); ok("still in the same place", q.distance_to(net.mate.pos) < .3, q.distance_to(net.mate.pos))
+	# the guest shoots a bot
+	var d := Vector3(1, 0, 0); var best := 0.0
+	if not H: for i in 72: var v := Vector3(sin(i * TAU / 72), 0, cos(i * TAU / 72)); var h := W.ray(P.eye(), v, 60); var l: float = h.t if h else 60.0; if l > best and absf(Ter.H(P.pos.x + v.x * 12, P.pos.z + v.z * 12) - P.pos.y) < .6: best = l; d = v
+	q = await meet("target", P.pos + d * 12); var b := bots[0]; b.hp = 100
+	if H: still(b, q); await rest(1); b.pos = q; b.pos.y = Ter.H(q.x, q.z); await meet("shoot"); ok("bot is hit by the guest", await till(func(): return b.hp < 100 or not b.alive, 10), b.hp); ok("bot dies", await till(func(): b.tgt = null; b.cov_t = -9; b.pos = Vector3(q.x, b.pos.y, q.z); return not b.alive, 20), b.hp); ok("kill is the guest's", net.mate.kills == 1, net.mate.kills); ok("the shots are heard", t - net.mate.loud < 12)
+	else:
+		await meet("shoot"); ok("the bot is seen", await till(func(): return b.pos.distance_to(P.pos + d * 12) < 1.5), b.pos.distance_to(P.pos + d * 12)); P.slots = [Guns.make("rifle"), null, null]; vm.arm(P.slot()); P.res["רובה"] = 200; var m0 := P.money
+		for i in 14: aim_at(b.s.hits()[1][0]); M.l = true; M.lp = true; await rest(.35); M.l = false; if not b.alive: break; await rest(.15)
+		ok("bot falls here too", not b.alive and P.kills == 1, P.kills); ok("money", P.money == m0 + 200, P.money - m0)
+	ok("left", (await meet("left", left)) == left, left)
+	# a bot hurts the guest; wounded, helped up by the host
+	if H: damage(net.mate, 40, bots[4]); await meet("hurt"); ok("health is known", await till(func(): return net.mate.hp < 100 or net.mate.armor < 50), [net.mate.hp, net.mate.armor]); damage(net.mate, 500, bots[4]); ok("the guest falls", await till(func(): return net.mate.down)); await rest(1); await meet("fell"); P.pos = net.mate.pos + Vector3(1, 0, 0); await rest(.4); keys[KEY_E] = true; ok("helped up", await till(func(): return not net.mate.down, 12)); keys[KEY_E] = false
+	else: ok("hurt", await till(func(): return P.hp < 100 or P.armor < 50), [P.hp, P.armor]); await meet("hurt"); ok("wounded", await till(func(): return P.down)); await rest(1); ok("bleeds", P.hp < 100 and P.hp > 50, P.hp); await meet("fell"); ok("up again", await till(func(): return not P.down, 15)); ok("with some health", P.hp >= 45 and P.hp <= 60, P.hp)
+	# the other way round
+	await meet("swap")
+	if H: P.hp = 100; P.armor = 0; damage(P, 500, bots[4]); ok("host wounded", P.down); await meet("fell2"); ok("the guest helps", await till(func(): return not P.down, 15), P.help); ok("alive", P.alive and P.hp >= 45)
+	else: ok("the host is down", await till(func(): return net.mate.down)); await meet("fell2"); P.pos = net.mate.pos + Vector3(1, 0, 0); await rest(.3); keys[KEY_E] = true; ok("stands", await till(func(): return not net.mate.down, 12)); keys[KEY_E] = false; ok("counted", P.saves == 1, P.saves)
+	# grenades
+	q = await meet("nade", P.pos + d * 12); b = bots[1]
+	if H: still(b, q); await rest(.6); await meet("throw"); ok("grenade hurts", await till(func(): return b.hp < 100 or not b.alive, 8), b.hp); lob("smoke", P.pos + Vector3(0, 1, 0), Vector3(0, 1, 0), .3, P); await meet("smoke")
+	else: await meet("throw"); await rest(.3); lob("nade", b.pos + Vector3(1, .6, 0), Vector3.ZERO, .4, P); ok("smoke is seen", await till(func(): return gear.clouds.size() > 0)); await meet("smoke")
+	ok("no grenade left over", await till(func(): return nades.is_empty(), 6), nades.size())
+	await meet("bye")
+
+## the second half, on an empty stage from the start
+func t_net2() -> void:
+	var H := OS.get_environment("RR_ROLE") == "host"; Config.name = "דנה" if H else "יואב"; Config.squad = 2; Engine.max_fps = 60; var q := Vector3()
+	if H: net.open_room(); await meet("open")
+	else: await meet("open"); net.join("127.0.0.1")
+	await till(func(): return net.link != 0); await meet("ready"); if H: lobby(); await rest(.5); fly()
+	ok("both fly", await till(func(): return state == "play")); await meet("fly"); P.mode = ""; plane.visible = false; chute.visible = false
+	if H: for b in bots: if not b is Puppet: still(b, Vector3(-2500 + b.num * 3, 0, -1500))
+	await place(420 if H else 423, 285); grace = 1e9; net.mate.safe = 1e9; zone.r = 5000.0; zone.nr = 4000.0; zone.left = 1e4; net.zone(true); await meet("stage")
+	# a car for two
+	await meet("car"); P.hp = 100
+	if H:
+		var l: Loot = null; await rest(.5)
+		var far_ := 0.0; var bi := -1
+		for i in W.within(420, 285, 100):
+			l = cars.park(i, 3)
+			if l == null: continue
+			var fw := Vector3(-sin(l.yaw), 0, -cos(l.yaw)); var h := W.ray(l.pos + fw * 2.6 + Vector3(0, 1.1, 0), fw, 30); var f: float = h.t if h else 30.0; if f > far_: far_ = f; bi = i
+			take_loot(l)
+		l = cars.park(bi, 3)
+		P.pos = l.pos + Vector3(2, 0, 0); mount(l); await meet("in"); await meet("sits"); ok("the guest sits in", await till(func(): return net.mate.mode == "car")); var p0 := P.pos; keys[KEY_W] = true; await rest(1.6); keys[KEY_W] = false; keys[KEY_SPACE] = true; await rest(1.6); keys[KEY_SPACE] = false; ok("drove", P.pos.distance_to(p0) > 4, P.pos.distance_to(p0)); await meet("drove", P.pos); await meet("out"); dismount(); await meet("off", l.vid); ok("the guest drives it", await till(func(): return net.mate.veh != null and net.mate.veh.vid == l.vid)); await meet("ride2"); ok("and leaves it", await till(func(): return net.mate.veh == null and loot.has(l)))
+	else:
+		await meet("in"); ok("the friend is in a car", await till(func(): return net.mate.veh != null and net.mate.veh.kind == "car")); P.pos = net.mate.pos + Vector3(2.5, 0, 0); await rest(.4); ok("a seat is offered", msg.contains("כניסה למכונית"), msg); press(KEY_E); ok("sits", P.mode == "car", P.mode); await meet("sits"); q = await meet("drove"); await rest(.4); ok("came along", P.pos.distance_to(q) < 1.5, P.pos.distance_to(q)); await shot("net_car"); press(KEY_E); ok("gets out", P.mode == ""); await meet("out"); var v: String = await meet("off"); await rest(.4); var l := net.vehicle(v); ok("the same car", l != null and l.kind == "car"); if l: mount(l)
+		await rest(1); await meet("ride2"); dismount()
+	# one opens the menu: nothing stops
+	await meet("pause"); if not H: pause(); var t1 := t; await rest(1); ok("no stop", state == "pause" and t > t1 + .7, t - t1); resume()
+	# the host is out, the guest buys the way back
+	await meet("out2")
+	if H:
+		for x in bots: if x.friend(P) and not x is Puppet: kill(x, null, false, false)
+		P.down = true; P.downer = bots[4]; kill(P, bots[4], false, false); ok("out", not P.alive and not over); ok("looks at the friend", await till(func(): return spec == net.mate, 8)); await meet("bench"); ok("back", await till(func(): return P.alive and P.mode == "fall", 8), P.mode); await meet("back")
+	else: ok("the host is out", await till(func(): return not net.mate.alive)); ok("the match goes on", not over and state == "play"); await meet("bench"); P.money = 2000; make_offers(); var i := offers.size() - 1; ok("way back is offered", offers[i][0].contains("החזרת")); var g := bots.filter(func(x): return x == net.mate); bring_back(g[0]); ok("the friend is back", await till(func(): return net.mate.alive and net.mate.mode in ["fall", "chute"], 8), net.mate.mode); await meet("back")
+	# circle and crate
+	await meet("zone"); if H: next_zone(); zone.left = 1.0
+	ok("the circle moves", await till(func(): return zone.phase == "move", 10)); ok("crate", await till(func(): return supply != null, 6)); var z: Dictionary = await meet("zone2", zone.duplicate()); ok("same circle", absf(z.nx - zone.nx) < .1 and absf(z.left - zone.left) < 1.5, z.left - zone.left)
+	# last fight: everybody else goes, both win
+	await meet("win"); if H: for x in bots: if x.alive and not x.friend(P): x.down = true; x.downer = net.mate; kill(x, net.mate, false, false)
+	ok("won", await till(func(): return over and win, 8)); ok("end page", await till(func(): return state == "end" and menu.page == "end", 10), menu.items.map(func(e): return e[0])); await shot("net_end_" + ("h" if H else "g"))
+	# again, and one leaves
+	await meet("again"); if H: menu.items[0][1].call(1)
+	ok("a new match", await till(func(): return state == "lobby", 8)); await meet("again2"); if H: fly()
+	ok("flies again", await till(func(): return state == "play", 8)); await rest(1); await meet("leave"); if not H: quit_match(); ok("in the menu", state == "menu" and net.peer == null)
+	if H: ok("the host plays on", await till(func(): return not net.on, 10) and state == "play" and not over, net.say); quit_match(); ok("the room is still open", net.server and net.link == 0)
+	await meet("left2"); if not H: net.join("127.0.0.1")
+	ok("connected again", await till(func(): return net.link != 0)); await meet("third"); if H: lobby(); await rest(.5); fly(); await rest(1); net.leave()
+	if not H: await till(func(): return state == "play", 20); ok("the host is gone", await till(func(): return state == "menu", 12), net.say); ok("page says so", menu.page == "net" and net.say == "החיבור נותק", menu.page)
+	else: await rest(.5); ok("host alone", not net.on)
+	await meet("bye")
+
+## a whole match for two, eight times as fast: both keep inside the circle, nobody can hurt them
+func t_netmatch() -> void:
+	var H := OS.get_environment("RR_ROLE") == "host"; Config.name = "דנה" if H else "יואב"; Config.squad = 1; var n := 0; var far := 0.0; var lost_ := 0; var seen := 0; var log := []
+	if H: net.open_room(); await meet("open")
+	else: await meet("open"); net.join("127.0.0.1")
+	await till(func(): return net.link != 0); await meet("ready"); if H: lobby(); await rest(.5); fly()
+	await till(func(): return state == "play"); await meet("go"); Engine.time_scale = 6; Engine.max_fps = 150; P.jp = false; var t0 := Time.get_ticks_msec(); var next := 0.0; var bytes := 0.0
+	while state == "play" and Time.get_ticks_msec() - t0 < 150000:
+		await get_tree().process_frame
+		if P.mode == "plane" and pl.t * VP > 1240: P.jp = true
+		P.hp = 100; P.armor = 100; P.down = false if H else P.down; n += 1
+		if P.mode == "" and t > next: next = t + 20; log.append("%d:%d" % [int(t), left]); var c := Vector2(zone.nx, zone.nz) if zone.nr > 0 else Vector2(zone.x, zone.z); var w := W.nodes[W.nearest(c.x + (4 if H else -4), c.y)]; P.pos = w
+		if net.mate and P.mode == "" and net.mate.mode == "" and zone.nr < 100: for b in bots: if b.alive and b != net.mate and b.pos.distance_to(P.pos) < 80: seen += 1; if b.s.visible: lost_ += 1
+		bytes += peer_bytes()
+	print(" ".join(log)); print("     frames ", n, " a frame ms ", (Time.get_ticks_msec() - t0) / float(maxi(1, n)), " sent KB a game second ", bytes / 1024 / maxf(1, t)); Engine.time_scale = 1
+	ok("match ends", over, "win %s place %d time %d kills %d" % [win, P.place, int(t), P.kills]); ok("bots were near and seen", seen > 0 and lost_ > 0, seen); var o: Dictionary = await meet("end", {win = win, left = left, t = t}); ok("same end for both", o.win == win and o.left == left, [o, win, left, t])
+func peer_bytes() -> float: return net.peer.host.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA) if net.peer and net.link else 0.0
+
+## the fields for the name and the address: letters go into them, not to the game
+func t_type() -> void:
+	var hit := func(c: int, u := "") -> void:
+		var e := InputEventKey.new(); e.keycode = c; e.physical_keycode = c; e.pressed = true; e.unicode = u.unicode_at(0) if u != "" else 0; Input.parse_input_event(e); await frames(2)
+	menu.open("net"); await frames(3); Config.name = ""; Config.addr = ""; var on_ := sfx.on; menu.key(KEY_DOWN); await hit.call(KEY_ENTER); ok("field is open", menu.typing()); await hit.call(KEY_N, "נ"); await hit.call(KEY_A, "ע"); await hit.call(KEY_ENTER); ok("name", Config.name == "נע" and not menu.typing(), Config.name); ok("N does not mute", sfx.on == on_)
+	menu.write("addr"); for c in "127.0.0.1": await hit.call(KEY_0, c)
+	ok("address", Config.addr == "127.0.0.1", Config.addr); await hit.call(KEY_ENTER); ok("tries", net.peer != null and menu.page == "room", net.say); ok("nobody there", await till(func(): return net.peer == null, 10) and menu.page == "net", net.say)
+	await hit.call(KEY_ESCAPE); ok("back", menu.page == "main"); ok("no search left on", net.ask == null)
+
+## pictures: the pages, the lobby and the friend, seen by the host (the guest runs without a window)
+func t_netpics() -> void:
+	var H := OS.get_environment("RR_ROLE") == "host"; Config.name = "דנה" if H else "יואב"; Config.squad = 1; var d := Vector3(sin(2.2), 0, cos(2.2))
+	RenderingServer.render_loop_enabled = false      # nothing is drawn while waiting (no GPU particles here)
+	if H:
+		menu.open("net"); await rest(.7); await see("net1"); net.open_room(); menu.open("room"); await rest(.3); await meet("open"); await till(func(): return net.link != 0, 60); await meet("ready"); lobby(); await rest(.5); fly()
+	else: await meet("open"); net.join("127.0.0.1"); await till(func(): return net.link != 0, 60); await meet("ready")
+	await till(func(): return state == "play", 90); P.mode = ""; plane.visible = false; zone.r = 5000.0; zone.nr = 4000.0; zone.left = 1e4; hud.card = -99.0; grace = 1e9
+	if H: net.zone(true); net.mate.safe = 1e9; for b in bots: if not b is Puppet: still(b, Vector3(-2500 + b.num * 3, 0, -1500))
+	await place(420, 285); if not H: P.pos += Vector3(-4, 0, -3); P.yaw = 2.0; weather.on = true
+	await meet("there")
+	if H: await rest(3); aim_at(net.mate.pos + Vector3(0, 1.2, 0)); await rest(2); await see("net5"); await meet("one")
+	else: keys[KEY_W] = false; await meet("one")
+	if not H: var l := add_loot("ride", P.pos, {yaw = 1.0}); mount(l)
+	await meet("two"); if H: await rest(3); aim_at(net.mate.pos + Vector3(0, 1.2, 0)); await rest(1); await see("net6")
+	await meet("bye")
+func see(n: String) -> void: RenderingServer.render_loop_enabled = true; await shot(n); RenderingServer.render_loop_enabled = false
