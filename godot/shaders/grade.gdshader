@@ -7,7 +7,7 @@ void fragment() {
 	vec3 c = vec3(textureLod(scr, SCREEN_UV + o, 0.).r, textureLod(scr, SCREEN_UV, 0.).g, textureLod(scr, SCREEN_UV - o, 0.).b);
 	vec3 bl = (textureLod(scr, SCREEN_UV + vec2(px.x, 0), 0.).rgb + textureLod(scr, SCREEN_UV - vec2(px.x, 0), 0.).rgb + textureLod(scr, SCREEN_UV + vec2(0, px.y), 0.).rgb + textureLod(scr, SCREEN_UV - vec2(0, px.y), 0.).rgb) * .25; c += clamp(c - bl, -.08, .08) * .35;
 	float ex = max(0., c.r - max(c.g, c.b) - .4); c += vec3(-.3, .28, .22) * ex;   // pure reds glare otherwise
-	float l = dot(c, vec3(.299, .587, .114)); c = mix(vec3(l), c, 1.03 - hurt * .5); c = mix(c, c * c * (3. - 2. * c), .3); c *= mix(vec3(.985, 1., 1.015), vec3(1.03, 1., .96), smoothstep(.1, .75, l));
+	float l = dot(c, vec3(.299, .587, .114)); c = mix(vec3(l), c, 1.03 - hurt * .5); c = mix(c, c * c * (3. - 2. * c), .2); c *= mix(vec3(.975, 1., 1.02), vec3(1.045, 1., .94), smoothstep(.1, .75, l));
 	c = mix(c, vec3(l * 1.12, l * .8, l * .5), gas * .6); c *= 1. - r2 * .42; c = mix(c, vec3(.45, .02, .01) * l * 1.6, hurt * smoothstep(.12, .5, r2));
 	if (scope > .5) { vec2 a = abs(q * vec2(asp, 1.)); float d = length(a); c *= 1. - smoothstep(.43, .445, d); if (d < .44 && (a.x < .0009 || a.y < .0009)) c *= .05; if (d < .44 && ((a.x < .0025 && a.y > .12) || (a.y < .0025 && a.x > .12))) c *= .05; if (d < .0025) c = vec3(1., .1, .05); }
 	c = mix(c, vec3(1.), blind);

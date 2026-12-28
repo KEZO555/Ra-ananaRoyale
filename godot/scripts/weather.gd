@@ -5,9 +5,9 @@ extends Node3D
 const NAMES := {"any": "אקראי", "day": "יום", "dusk": "שקיעה", "night": "לילה", "rain": "גשם"}
 ##            sun: where from, colour, strength | light of the sky | fog: colour, density, strength | exposure | sky: dusk, night, wet | windows and lamps | how far one sees
 const KINDS := {
-	"day": [Vector3(-.62, .66, .5), Color(1, .886, .729), 1.35, .75, Color(.72, .7, .66), .0004, .9, .92, Vector3(0, 0, 0), 0.0, 1.0],
+	"day": [Vector3(-.62, .66, .5), Color(1, .886, .729), 1.35, 1.1, Color(.72, .7, .66), .0004, .9, .92, Vector3(0, 0, 0), 0.0, 1.0],
 	"dusk": [Vector3(-.86, .2, .36), Color(1, .7, .46), 1.4, 1.15, Color(.74, .54, .46), .0007, .8, 1.02, Vector3(1, 0, 0), .5, .9],
-	"night": [Vector3(.45, .7, -.4), Color(.55, .69, 1), .42, .24, Color(.1, .13, .22), .0012, .55, 1.25, Vector3(0, 1, 0), 1.0, .6],
+	"night": [Vector3(.45, .7, -.4), Color(.6, .7, .92), .42, .24, Color(.1, .13, .22), .0012, .55, 1.25, Vector3(0, 1, 0), 1.0, .6],
 	"rain": [Vector3(-.5, .8, .4), Color(.8, .87, 1), .3, .9, Color(.5, .54, .58), .0042, .8, .95, Vector3(0, 0, 1), .3, .72]}
 const HEAD := {"lamp": Vector3(1.62, 6.24, 0), "plamp": Vector3(0, 3.5, 0)}
 const RN := 32            # the roofs around the camera, for the rain: squares of 0.75 m
@@ -49,7 +49,7 @@ static func pick() -> String:
 	var r := randf(); return "day" if r < .4 else "dusk" if r < .62 else "night" if r < .82 else "rain"
 func make(k: String) -> void:
 	kind = k; var v: Array = KINDS[k]; var W := G.W; var e := W.env; W.sun.look_at_from_position(v[0], Vector3.ZERO); W.sun.light_color = v[1]; W.sun.light_energy = v[2]; W.sun.light_angular_distance = 3.0 if k == "rain" else .5; e.ambient_light_energy = v[3]; e.fog_light_color = v[4]; e.fog_density = v[5]; e.fog_light_energy = v[6]; e.tonemap_exposure = v[7]; e.sky.sky_material.set_shader_parameter("mood", v[8])
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if k == "night" else Environment.AMBIENT_SOURCE_SKY; e.ambient_light_color = Color(.5, .62, .92)      # the night sky alone would leave the streets black
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if k == "night" else Environment.AMBIENT_SOURCE_SKY; e.ambient_light_sky_contribution = 0.0 if k == "night" else {"day": .35, "dusk": .4}.get(k, .7); e.ambient_light_color = {"night": Color(.5, .56, .72), "day": Color(.62, .6, .58), "dusk": Color(.5, .42, .42)}.get(k, Color(.55, .58, .62))      # the night sky alone would leave the streets black
 	e.glow_intensity = .55 if k == "night" else .35; RenderingServer.global_shader_parameter_set("night", v[9]); RenderingServer.global_shader_parameter_set("wet", 1.0 if k == "rain" else 0.0); G.sight = v[10]; on = false; ver = -1; tick = 0; rain.visible = k == "rain"; ri = 0
 	if k == "rain": tops.fill(-500)
 	G.fx.pmat.set_shader_parameter("dim", {"night": .16, "dusk": .7, "rain": .75}.get(k, 1.0))

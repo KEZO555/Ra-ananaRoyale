@@ -9,7 +9,7 @@ const TALL := [1.42, 1.64, 1.84]
 var G: Game
 
 func dress(l: Game.Loot, m: Node3D) -> void:
-	l.hp = HP; var c: Color = PAINT[l.n % PAINT.size()]; var e := MultiMeshInstance3D.new(); var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = load("res://models/car%d.res" % (l.n % 3)); mm.instance_count = 1; mm.set_instance_transform(0, Transform3D()); mm.set_instance_custom_data(0, Color(sqrt(c.r), sqrt(c.g), sqrt(c.b))); e.multimesh = mm; m.add_child(e)
+	l.hp = HP; var c: Color = PAINT[l.n % PAINT.size()]; var e := MultiMeshInstance3D.new(); var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = load("res://models/car%d.res" % (l.n % 3)); mm.instance_count = 1; mm.set_instance_transform(0, Transform3D()); mm.set_instance_custom_data(0, Color(sqrt(c.r), sqrt(c.g), sqrt(c.b))); e.multimesh = mm; m.add_child(e); World.whiten(e)
 	var b := StaticBody3D.new(); b.collision_mask = 0; var s := CollisionShape3D.new(); var x := BoxShape3D.new(); var h: float = TALL[l.n % 3]; x.size = Vector3(1.75, h - .2, 4.3); s.shape = x; s.position.y = .2 + (h - .2) / 2; b.add_child(s); b.set_meta("car", l); m.add_child(b); l.body = b; stand(l)
 func stand(l: Game.Loot) -> void:
 	var f := Vector2(-sin(l.yaw), -cos(l.yaw)); var r := Vector2(-f.y, f.x); var p := Vector2(l.pos.x, l.pos.z); var o := PackedFloat32Array([4, 0, TALL[l.n % 3], 0])

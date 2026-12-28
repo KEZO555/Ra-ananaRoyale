@@ -39,7 +39,7 @@ func t_match() -> void:
 func place(x: float, z: float) -> void: P.pos = Vector3(x, Ter.H(x, z), z); P.vel = Vector3.ZERO; await stream_all(x, z)
 func stream_all(x: float, z: float) -> void: while W.stream(x, z): await get_tree().process_frame
 func arena() -> void:
-	lobby(); fly(); P.mode = ""; plane.visible = false; await place(420, 285)
+	lobby(); fly(); hud.card = -99.0; P.mode = ""; plane.visible = false; await place(420, 285)
 	for b in bots: b.mode = ""; b.pos = Vector3(-2500, 0, -1500); b.s.chute.visible = false
 	zone.r = 5000.0; zone.nr = 4000.0; zone.left = 1e4; grace = 1e9; await frames(3)
 
@@ -396,5 +396,22 @@ func t_rank() -> void:
 func t_skypics() -> void:
 	RenderingServer.render_loop_enabled = false; Config.squad = 0; await arena(); P.hp = 100; var d := open_dir(); P.yaw = atan2(-d.x, -d.z); P.pitch = .03; weather.make("dusk"); await snap("w_dusk", 1.2); weather.make("rain"); await snap("w_rain", 1.2); weather.make("night"); await snap("w_night", 1.5); weather.toggle(); P.yaw += 1.2; await snap("w_torch", 1); weather.make("day"); P.yaw = -2.2; P.slots[0] = Guns.make("rifle"); Profile.d.skin = 5; vm.arm(P.slot()); await snap("w_red", 1.2); Profile.d.skin = 9; ViewModel.paint(); P.slots[0] = Guns.make("smg"); vm.arm(P.slot()); await snap("w_raanana", 1); ok("pictures", true)
 func t_menupics() -> void:
-	RenderingServer.render_loop_enabled = false; await snap("k_main", .5); Profile.d.merge({xp = 9000, games = 14, wins = 2, kills = 41, dmg = 8800, saves = 6, time = 7000, best = 1, most = 9, skin = 2}, true); menu.open("prof"); await snap("k_prof", .2)
-	Config.squad = 3; await arena(); P.kills = 4; dmg = 520; P.saves = 1; P.place = 6; P.slots[0] = Guns.make("rifle"); vm.arm(P.slot()); await snap("k_gun", 1); finish(false, bots[0]); await run(4, func(): return menu.page == "end"); await snap("k_end", .2); Config.sky = "rain"; lobby(); await snap("k_lobby", .5); ok("pictures", true)
+	RenderingServer.render_loop_enabled = false; weather.make("dusk"); Config.squad = 3; Config.sky = "dusk"; Profile.d.merge({xp = 9000, games = 14, wins = 2, kills = 41, dmg = 8800, saves = 6, time = 7000, best = 1, most = 9, skin = 2}, true); menu.page = ""; menu.open("main"); stage.team(); await snap("k_main", 1.5); ViewModel.paint(); menu.open("prof", 3); await snap("k_prof", 2); menu.open("set"); await snap("k_set", 2); menu.open("keys"); await snap("k_keys", 1)
+	menu.loading("מצייר את העיר מרחוק", .6); menu.load_q = .5; await snap("k_load", .2); ok("pictures", true)
+func t_endpics() -> void:
+	RenderingServer.render_loop_enabled = false; Config.squad = 3; Profile.d.xp = 9000; await arena(); P.kills = 4; dmg = 520; P.saves = 1; P.place = 6; finish(false, bots[0]); await run(4, func(): return menu.page == "end"); await snap("k_end", 3.5); Config.sky = "rain"; lobby(); await snap("k_lobby", .5); ok("pictures", true)
+func t_hudpics() -> void:
+	RenderingServer.render_loop_enabled = false; Config.squad = 3; lobby(); fly(); await run(1.5); await snap("h_fly", 1.8); Config.squad = 3; await arena(); var m := bots.filter(func(b): return b.friend(P)); var d := open_dir(); P.yaw = atan2(-d.x, -d.z); P.pitch = -.04; var r := Vector3(-d.z, 0, d.x)
+	for i in 3: dummy(NB - 3 + i, P.pos + d * (6 + i * 3) + r * (i * 2.4 - 3)).yaw = P.yaw
+	m[1].hp = 55; P.kills = 3; P.armor = 120; P.hp = 78; P.scans = 1; P.slots = [Guns.make("rifle", 3), Guns.make("sniper", 1), Guns.make("pistol")]; P.res["רובה"] = 140; vm.arm(P.slot()); P.slot().ammo = 27; await run(1.5); mark_at = P.pos + d * 90 + r * 20; bots[3].loud = t; tell(bots[2], bots[1], "", true); tell(bots[4], P, "", false); tell(bots[5], bots[6], "gas", false); tell(m[0], bots[8], "down", false); hud.medal("חיסלת את %s" % bots[4].name, ["$200", "פגיעה בראש", "82 מ׳"], UI.RED); P.hm_t = .3; P.dir = P.yaw + 1.2; P.dir_t = 1.2; hud.number(P.pos + d * 12 + Vector3(0, 1.8, 0), 54, "h"); big("האזור מצטמצם"); await snap("h_fight", .25)
+	P.hp = 22; P.slot().ammo = 4; big_t = 0; await snap("h_low", 2.8); P.money = 850; shop(true); set_process(false); hud.root.queue_redraw(); await snap("h_shop", .02); set_process(true); shop(false); show_map(true); await snap("h_map", .3); ok("pictures", true)
+
+func t_fxpics() -> void:
+	RenderingServer.render_loop_enabled = false; await arena(); var d := open_dir(); P.yaw = atan2(-d.x, -d.z); P.pitch = -.03; P.slots[0] = Guns.make("rifle"); P.cur = 0; vm.arm(P.slot()); Profile.d.skin = 0; await run(1.2); M.l = true; await run(.32); await snap("f_shot", .02); await snap("f_shot2", .09); M.l = false
+	fx.boom(P.pos + d * 14); await snap("f_boom1", .04); await snap("f_boom2", .15); await snap("f_boom3", .7); ok("pictures", true)
+
+## the places the menu could be filmed at
+func t_stagepics() -> void:
+	RenderingServer.render_loop_enabled = false; print(W.D.stops.map(func(s): return [s.n, roundi(s.x), roundi(s.z)])); Config.squad = 3; menu.root.visible = false; weather.make("dusk")
+	for i in Stage.SPOTS.size(): stage.shot = ""; stage.place(i); stage.view("team"); W.stream(stage.at.x, stage.at.z); await snap("s%d" % i, .6)
+	ok("pictures", true)

@@ -51,17 +51,17 @@ func build(quality: String) -> void:
 	progress.emit("מקים את רעננה", 0.35); await get_tree().process_frame
 	var hs := FileAccess.get_file_as_bytes("res://data/houses.bin").to_float32_array(); add_child(halls); hs = halls.open(hs); halls.setup(self); ph.add_list(hs); body(Ter.prisms(hs), 1)
 	progress.emit("מצייר את העיר מרחוק", 0.5); await get_tree().process_frame
-	var fs: Node3D = load("res://city/far.scn").instantiate(); add_child(fs)
+	var fs: Node3D = load("res://city/far.scn").instantiate(); add_child(fs); whiten(fs)
 	for c: GeometryInstance3D in fs.get_children():
 		var s := c.name.rsplit("_", true, 1); var i := int(s[1]); far.get_or_add(i, []).append(c)
 		c.visibility_range_end = VIEW[q][1] if c.name.begins_with("tree") else VIEW[q][0]
-	add_child(load("res://city/landmarks.scn").instantiate())
+	var lm: Node3D = load("res://city/landmarks.scn").instantiate(); add_child(lm); whiten(lm); mellow(lm)
 	progress.emit("מחבר את הרחובות", 0.7); await get_tree().process_frame
 	net(); await get_tree().process_frame
 	add_child(grass); grass.setup(self)
 	for k in LOD:
 		var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.use_custom_data = true; m.mesh = load("res://models/%s.res" % k); m.instance_count = 64; m.visible_instance_count = 0
-		var e := MultiMeshInstance3D.new(); e.multimesh = m; e.custom_aabb = AABB(Vector3(-5000, -100, -5000), Vector3(10000, 300, 10000)); add_child(e); full[k] = {"m": m, "on": {}, "node": e}
+		var e := MultiMeshInstance3D.new(); e.multimesh = m; e.custom_aabb = AABB(Vector3(-5000, -100, -5000), Vector3(10000, 300, 10000)); add_child(e); whiten(e); m = e.multimesh; full[k] = {"m": m, "on": {}, "node": e}
 
 # ---------- light
 func light() -> void:
@@ -76,7 +76,7 @@ func light() -> void:
 	env.fog_enabled = true; env.fog_density = 0.0004; env.fog_light_color = Color(0.72, 0.7, 0.66); env.fog_light_energy = 0.9; env.fog_sun_scatter = 0.12; env.fog_aerial_perspective = 0.35; env.fog_sky_affect = 0.0
 	env.glow_enabled = true; env.glow_intensity = 0.35; env.glow_bloom = 0.02; env.glow_hdr_threshold = 1.3
 	env.ssao_enabled = q != "low"; env.ssao_radius = 1.3; env.ssao_intensity = 2.2; env.ssao_power = 1.4; env.ssil_enabled = q == "high"; env.ssil_intensity = 0.7
-	env.adjustment_enabled = true; env.adjustment_saturation = 1.08; env.adjustment_contrast = 1.06
+	env.adjustment_enabled = true; env.adjustment_saturation = 1.02; env.adjustment_contrast = 1.03
 	var w := WorldEnvironment.new(); w.environment = env; add_child(w)
 
 func hills() -> void:
@@ -237,12 +237,34 @@ func place(k: int, n: Node3D, doors: Resource) -> void:
 	if doors:
 		var w: Dictionary = doors.get_meta("walls"); b.halls = doors.get_meta("halls"); halls.dress(n, b.halls, clear(n))
 		for m in w: n.get_node(m).mesh = w[m]
+	whiten(n)
 	for c in n.get_children():
 		if c is MultiMeshInstance3D and c.name.trim_prefix("s_") in LOD:
 			var m: MultiMesh = c.multimesh; var kind := c.name.trim_prefix("s_")
 			for i in m.instance_count: b.items.append([kind, m, i, m.get_instance_transform(i), m.get_instance_custom_data(i)])
 	for c in far.get(k, []): c.visible = false
 	near_at.x = 1e9; version += 1
+
+## the hand-made round parts of the landmarks keep their colours in another scale than the baked walls (they have no height above the street, UV2): drawn like walls they shone four times too bright
+static func mellow(n: Node3D) -> void:
+	var d := {}
+	for c in n.get_children():
+		if not c is MeshInstance3D: continue
+		for i in c.mesh.get_surface_count():
+			var a: Material = c.mesh.surface_get_material(i)
+			if not (a is ShaderMaterial and a.shader.resource_path.ends_with("surface.gdshader")) or c.mesh.surface_get_format(i) & Mesh.ARRAY_FORMAT_TEX_UV2: continue
+			if not d.has(a): d[a] = a.duplicate(); d[a].set_shader_parameter("K", 1.0)
+			c.set_surface_override_material(i, d[a])
+
+## Godot's simple renderer (OpenGL: old computers, and the cloud) reads rubbish as the colour of an instance that has only custom data: glowing trees, green lamps. White is written there
+static func whiten(n: Node) -> void:
+	if RenderingServer.get_current_rendering_method() != "gl_compatibility": return
+	if n is MultiMeshInstance3D and n.multimesh and n.multimesh.use_custom_data and not n.multimesh.use_colors:
+		var m: MultiMesh = n.multimesh; var a := m.buffer; var b := PackedFloat32Array(); var o := MultiMesh.new(); o.transform_format = MultiMesh.TRANSFORM_3D; o.use_colors = true; o.use_custom_data = true; o.mesh = m.mesh; o.instance_count = m.instance_count; o.visible_instance_count = m.visible_instance_count
+		for i in range(0, a.size(), 16): b.append_array(a.slice(i, i + 12)); b.append_array([1.0, 1.0, 1.0, 1.0]); b.append_array(a.slice(i + 12, i + 16))
+		if b.size(): o.buffer = b
+		n.multimesh = o
+	for c in n.get_children(): whiten(c)
 
 ## takes away what stood on a roof where the stairs come out. Returns the colours of the old stair heads
 func clear(n: Node3D) -> Dictionary:

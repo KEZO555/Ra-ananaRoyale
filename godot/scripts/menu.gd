@@ -1,7 +1,9 @@
 class_name Menu
 extends RefCounted
 ## Start screen, settings, keys, credits, pause, lobby, end. Works with the mouse or with the arrow keys and Enter.
+## Behind the pages stands the Stage: the team in the street, or the weapon.
 const KEYS := [["W A S D", "הליכה"], ["Shift", "ריצה: לחיצה נועלת, לחיצה נוספת משחררת"], ["X", "ריצה קדימה בלי ידיים"], ["C", "כריעה, ותוך כדי ריצה החלקה"], ["רווח", "קפיצה, טיפוס על קיר, מצנח"], ["קליק שמאלי", "ירי"], ["קליק ימני", "כיוון"], ["R", "טעינה"], ["1 2 3, גלגלת", "החלפת נשק"], ["E", "נשק, ארגז, שדרוג, נסיעה. להחזיק ליד חבר פצוע: עזרה"], ["H", "ערכת ריפוי"], ["T", "פלטת שריון"], ["G, B", "זריקת רימון, החלפה בין רסס, עשן והלם"], ["V", "סכין, מאחור חיסול מיידי"], ["Q", "סורק: מראה במפה מי קרוב"], ["L", "פנס על הנשק. בחושך רואים אותו מרחוק"], ["J", "הצוות: לחכות כאן או לבוא אחריי"], ["M", "מפה, ולחיצה עליה מסמנת מקום"], ["Z", "סימון המקום שמולך"], ["N", "השתקה"], ["Esc", "הפסקה"]]
+const TIPS := ["סכין מאחור מחסלת בבת אחת", "מגג שיש אליו מדרגות אפשר לרדת באומגה", "פנס דולק בלילה מגלה אתכם מרחוק", "חבר פצוע קם אם מחזיקים E לידו", "עשן מסתיר גם מהבוטים", "במכונית אתם מוגנים יותר, עד שהיא מתפוצצת", "ארגז אספקה נוחת בכל פעם שהאזור מצטמצם"]
 const CRED := "מפה: © תורמי OpenStreetMap, רישיון ODbL, openstreetmap.org/copyright
 
 תמונות הרחוב שלפיהן נבנו החזיתות: Mapillary, הצלמים nadavs23 ו־trigSkarim, רישיון CC BY-SA 4.0, עובדו
@@ -12,69 +14,129 @@ Heights: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airb
 
 אקדח, רובה צלפים, ארגזים, ריהוט רחוב וחומרים: Poly Haven, CC0
 
+אותיות: Noto Sans Hebrew, © 2022 The Noto Project Authors, רישיון SIL Open Font License 1.1
+
 המשחק נבנה במנוע Godot, © Godot Engine contributors, רישיון MIT, godotengine.org/license"
+const TITLE := {"set": "הגדרות", "keys": "מקשים", "cred": "קרדיטים", "tour": "סיור ברעננה", "prof": "דרגה וצבעי נשק", "pause": "הפסקה"}
+const W0 := 500.0          # width of the column of lines
 var G: Game
 var root := Control.new()
-var side := Side.new()
-var logo := TextureRect.new()
-var sub := Label.new()
+var back_ := Back.new()    # everything drawn behind the lines
 var body := VBoxContainer.new()
+var top := Control.new()   # keeps the place of the name of the game or of the page
 var scroll := ScrollContainer.new()
 var lines := VBoxContainer.new()
-var hint := Label.new()
-var bar := ProgressBar.new()
-var lob := Control.new()
+var lob := Lobby.new()
 var lob_map := MapView.new()
-var lob_n := Label.new()
-var lob_w := Label.new()
-var cards := []
+var cards: Array[Card] = []
+var go_b: Row
 var page := ""
 var from := "main"
 var items := []
-var btns: Array[Button] = []
+var btns: Array[Row] = []
 var cur := 0
 var loaded_q := ""
 var end_at := 0.0
+var clock := 0.0
+var opened_at := 0.0
+var load_s := ""
+var load_p := 0.0
+var load_q := 0.0
 
-class Side extends Control:
-	var solid := false
+## one line of the menu
+class Row extends Button:
+	var t := ""
+	var note := ""
+	var big := false
+	var on := false
+	var adj := false
+	var closed := false
+	var a := 0.0
+	var born := 0.0
+	var col := Color(0, 0, 0, 0)      # a sample of paint
+	func _init(s := "", n := "") -> void:
+		t = s; note = n; flat = true; focus_mode = Control.FOCUS_NONE; size_flags_horizontal = Control.SIZE_EXPAND_FILL; custom_minimum_size = Vector2(W0, 46)
+		for k in ["normal", "hover", "pressed", "focus"]: add_theme_stylebox_override(k, StyleBoxEmpty.new())
+	func _process(dt: float) -> void: a = lerpf(a, 1.0 if on else 0.0, 1 - exp(-16 * dt)); born += dt; queue_redraw()
 	func _draw() -> void:
-		var a := Color(.047, .055, .035, .95); var b := Color(.047, .055, .035, .8); var c := Color(.047, .055, .035, 0); var w := size.x; var h := size.y
-		for q in [[w, w * .45, a, b], [w * .45, 0.0, b, c]]: draw_polygon([Vector2(q[0], 0), Vector2(q[0], h), Vector2(q[1], h), Vector2(q[1], 0)], [q[2], q[2], q[3], q[3]])
+		var e := clampf(born / .22, 0, 1); e = 1 - pow(1 - e, 3); modulate.a = e; var w := size.x; var h := size.y; var x := w - 20 + (1 - e) * 46 - a * 12; var px := 31 if big else 25; var c := UI.PAPER.lerp(UI.INK, a); var y := h / 2 + px * .35
+		if closed: c.a = .55 + a * .3
+		if a > .01: UI.grad(self, Rect2(w * (1 - a), 1, w * a, h - 2), Color(UI.GOLD, .55 * a), Color(UI.GOLD, a)); draw_rect(Rect2(w - 5, 1, 5, h - 2), Color(UI.PAPER, a))
+		else: draw_rect(Rect2(0, h - 1, w, 1), Color(UI.PAPER, .09))
+		if col.a > 0: draw_rect(Rect2(x - 30, h / 2 - 12, 30, 24), col); draw_rect(Rect2(x - 30, h / 2 - 12, 30, 24), Color(UI.PAPER, .5), false, 1); x -= 44
+		var f := UI.head if big or on else UI.bold; draw_string(f, Vector2(x - f.get_string_size(t, 0, -1, px).x, y), t, 0, -1, px, c)
+		if note == "": return
+		var nw := UI.semi.get_string_size(note, 0, -1, 18).x
+		if adj:      # two arrows, the note between them
+			for q in [[18.0, -1.0], [170.0, 1.0]]: var p := Vector2(q[0], h / 2); draw_colored_polygon([p + Vector2(q[1] * 6, 0), p + Vector2(-q[1] * 4, -6), p + Vector2(-q[1] * 4, 6)], Color(c, .9))
+			draw_string(UI.semi, Vector2(94 - nw / 2, h / 2 + 6), note, 0, -1, 18, c)
+		else: draw_string(UI.semi, Vector2(14, h / 2 + 6), note, 0, -1, 18, Color(c, .75 + a * .25))
 
-static func flat(c: Color, bar_c := Color(0, 0, 0, 0)) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new(); s.bg_color = c; s.border_color = bar_c; s.border_width_right = 6; s.content_margin_left = 22; s.content_margin_right = 26; s.content_margin_top = 8; s.content_margin_bottom = 8; return s
-func label(l: Label, px: int, c := Color("f3efe3"), f: Font = Hud.semi) -> Label: l.add_theme_font_override("font", f); l.add_theme_font_size_override("font_size", px); l.add_theme_color_override("font_color", c); return l
-func button(t: String, note := "") -> Button:
-	var b := Button.new(); b.text = t; b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.text_direction = Control.TEXT_DIRECTION_RTL; b.custom_minimum_size = Vector2(470, 50); b.focus_mode = Control.FOCUS_NONE; b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; b.add_theme_font_override("font", Hud.bold); b.add_theme_font_size_override("font_size", 23)
-	if note != "": var l := label(Label.new(), 16); l.text = note; l.set_anchors_preset(Control.PRESET_FULL_RECT); l.offset_left = 22; l.offset_right = -26; l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; l.mouse_filter = Control.MOUSE_FILTER_IGNORE; l.name = "note"; b.add_child(l)
-	paint(b, false); return b
-func paint(b: Button, on: bool) -> void:
-	var c := Hud.GOLD if on else Color(.047, .055, .035, .78); var ink := Color("0f110c") if on else Color("f3efe3")
-	for s in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(s, flat(c, Hud.GOLD))
-	for s in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(s, ink)
-	if b.has_node("note"): b.get_node("note").add_theme_color_override("font_color", ink)
+## a weapon to choose before the flight
+class Card extends Button:
+	var k := ""
+	var n := 0
+	var on := false
+	var a := 0.0
+	func _init(q: String, i: int) -> void:
+		k = q; n = i; flat = true; focus_mode = Control.FOCUS_NONE; custom_minimum_size = Vector2(226, 92); size_flags_horizontal = Control.SIZE_EXPAND_FILL; size_flags_vertical = Control.SIZE_EXPAND_FILL
+		for s in ["normal", "hover", "pressed", "focus"]: add_theme_stylebox_override(s, StyleBoxEmpty.new())
+	func _process(dt: float) -> void: a = lerpf(a, 1.0 if on else .3 if is_hovered() else 0.0, 1 - exp(-14 * dt)); queue_redraw()
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size); draw_rect(r, Color(UI.PAPER, .045)); UI.fall(self, r, Color(UI.GOLD, 0), Color(UI.GOLD, .34 * a)); UI.fit(self, k, Rect2(18, 8, size.x - 36, size.y - 40), Color(1, 1, 1, .72 + a * .28)); draw_rect(Rect2(0, size.y - 3, size.x, 3), Color(UI.PAPER, .16).lerp(UI.GOLD, a))
+		UI.txt(self, Vector2(size.x - 11, size.y - 12), Guns.GUNS[k].type, 17, UI.PAPER, 1); UI.txt(self, Vector2(11, size.y - 12), str(n), 14, UI.DIM, -1)
+
+## the name of the game, sharp at every size
+static func logo(c: CanvasItem, p: Vector2, px: int, al := 1.0) -> void:
+	var w := UI.txt(c, p, "רעננה", px, Color(UI.PAPER, al), 1, UI.head); var s := int(px * .43); var f := UI.head; var word := "רויאל"; var sum := 0.0
+	for i in 5: sum += f.get_string_size(word[i], 0, -1, s).x
+	var gap := (w - 4 - sum) / 4; var x := p.x - 2; var y := p.y + s * 1.02
+	for i in 5: x -= UI.txt(c, Vector2(x, y), word[i], s, Color(UI.GOLD, al), 1, f) + gap
+	c.draw_rect(Rect2(p.x - w, p.y + px * .1, w, maxf(2, px * .022)), Color(UI.GOLD, al))
+
+class Back extends Control:
+	var M: Menu
+	func _draw() -> void:
+		var w := size.x; var h := size.y; var x := w - 76; var G := M.G
+		if M.page == "load": wait(w, h); return
+		if M.page == "lobby": return
+		draw_polygon([Vector2(w - 900, 0), Vector2(w, 0), Vector2(w, h), Vector2(w - 900, h)], [Color(UI.INK, 0), Color(UI.INK, .93), Color(UI.INK, .93), Color(UI.INK, 0)]); UI.fall(self, Rect2(0, 0, w, 130), Color(UI.INK, .55), Color(UI.INK, 0)); UI.fall(self, Rect2(0, h - 150, w, 150), Color(UI.INK, 0), Color(UI.INK, .8))
+		var e := clampf((M.clock - M.opened_at) / .3, 0, 1); e = 1 - pow(1 - e, 3)
+		if M.page == "main": Menu.logo(self, Vector2(x, 146), 112); person(w, h)
+		elif M.page == "end": pass
+		else: UI.txt(self, Vector2(x + (1 - e) * 40, 104), TITLE.get(M.page, ""), 58, Color(UI.PAPER, e), 1, UI.head); draw_rect(Rect2(x - W0 * e, 122, W0 * e, 2), UI.GOLD)
+		var k := x
+		for q in [["חצים", "בחירה"], ["Enter", "אישור"]] + ([["Esc", "חזרה"]] if not M.page in ["main", "end"] else []): k -= UI.key(self, Vector2(k, h - 34), q[0], 13) + 8; k -= UI.txt(self, Vector2(k, h - 34), q[1], 15, UI.DIM, 1, UI.semi) + 24
+	## the player's card: rank and how far to the next
+	func person(_w: float, h: float) -> void:
+		var r := Profile.rank(); var p := Vector2(60, h - 96); UI.badge(self, r, p + Vector2(32, 14), 36); var x0 := p.x + 86; UI.txt(self, Vector2(x0, p.y + 10), Profile.RANKS[r], 34, UI.PAPER, -1, UI.head); UI.bar(self, Rect2(x0, p.y + 24, 270, 6), Profile.part(), UI.GOLD, Color(1, 1, 1, .18), 3)
+		UI.txt(self, Vector2(x0, p.y + 52), "%d נקודות" % Profile.d.xp, 16, UI.DIM, -1, UI.semi); UI.txt(self, Vector2(x0 + 270, p.y + 52), "%d ניצחונות, %d חיסולים" % [Profile.d.wins, Profile.d.kills], 16, UI.DIM, 1, UI.semi)
+	## while the city is being built: its real map, coming slowly closer
+	func wait(w: float, h: float) -> void:
+		draw_rect(Rect2(0, 0, w, h), UI.INK); var t := load("res://assets/pics/map_big.webp"); var z := w * (1.05 + M.clock * .012); draw_texture_rect(t, Rect2(Vector2(w, h) / 2 - Vector2(z, z) / 2, Vector2(z, z)), false, Color(.42, .45, .47)); UI.grad(self, Rect2(0, 0, w * .25, h), Color(UI.INK, .9), Color(UI.INK, 0)); UI.grad(self, Rect2(w * .3, 0, w * .7, h), Color(UI.INK, 0), Color(UI.INK, .95)); UI.fall(self, Rect2(0, h * .55, w, h * .45), Color(UI.INK, 0), UI.INK)
+		Menu.logo(self, Vector2(w - 90, h * .4), 170); var y := h - 104; draw_rect(Rect2(90, y, w - 180, 3), Color(UI.PAPER, .16)); var q := (w - 180) * M.load_q; draw_rect(Rect2(w - 90 - q, y, q, 3), UI.GOLD); draw_circle(Vector2(w - 90 - q, y + 1.5), 5, UI.GOLD, true, -1, true)
+		UI.txt(self, Vector2(w - 90, y + 36), M.load_s, 19, UI.PAPER, 1, UI.semi); UI.txt(self, Vector2(90, y + 36), "%d%%" % roundi(M.load_q * 100), 22, UI.GOLD, -1, UI.head); UI.txt(self, Vector2(w - 90, y - 22), TIPS[int(M.clock / 4) % TIPS.size()], 24, UI.PAPER, 1)
+
+func label(l: Label, px: int, c := UI.PAPER, f: Font = null) -> Label: l.add_theme_font_override("font", f if f else UI.semi); l.add_theme_font_size_override("font_size", px); l.add_theme_color_override("font_color", c); return l
 
 func setup(cl: CanvasLayer) -> void:
-	loaded_q = Config.q; root.layout_direction = Control.LAYOUT_DIRECTION_LTR; root.set_anchors_preset(Control.PRESET_FULL_RECT); root.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(root); var bg := ColorRect.new(); bg.name = "bg"; bg.color = Color("14150f"); bg.set_anchors_preset(Control.PRESET_FULL_RECT); root.add_child(bg)
-	root.add_child(side); side.anchor_left = 1; side.anchor_right = 1; side.anchor_bottom = 1; side.offset_left = -860; side.offset_right = 0; side.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	body.layout_direction = Control.LAYOUT_DIRECTION_RTL; body.set_anchors_preset(Control.PRESET_FULL_RECT); body.offset_left = 60; body.offset_right = -56; body.offset_top = 66; body.offset_bottom = -40; body.add_theme_constant_override("separation", 12); body.mouse_filter = Control.MOUSE_FILTER_IGNORE; side.add_child(body)
-	logo.texture = load("res://assets/ui/logo.webp"); logo.expand_mode = TextureRect.EXPAND_FIT_HEIGHT_PROPORTIONAL; logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT; var z := logo.texture.get_size(); logo.custom_minimum_size = Vector2(600, 600 * z.y / z.x); logo.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; body.add_child(logo)
-	label(sub, 20).text = "באטל רויאל על המפה של רעננה"; body.add_child(sub); lines.add_theme_constant_override("separation", 9); lines.size_flags_horizontal = Control.SIZE_EXPAND_FILL; scroll.add_child(lines); scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; body.add_child(scroll)
-	bar.custom_minimum_size = Vector2(470, 6); bar.show_percentage = false; bar.max_value = 1; bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; bar.add_theme_stylebox_override("background", flat2(Color(1, 1, 1, .13))); bar.add_theme_stylebox_override("fill", flat2(Hud.GOLD)); body.add_child(bar); label(hint, 15, Color(.95, .94, .89, .75)).text = "עכבר או חצים לבחירה, Enter לאישור"; body.add_child(hint); make_lobby()
-static func flat2(c: Color) -> StyleBoxFlat: var s := StyleBoxFlat.new(); s.bg_color = c; return s
+	loaded_q = Config.q; root.layout_direction = Control.LAYOUT_DIRECTION_LTR; root.set_anchors_preset(Control.PRESET_FULL_RECT); root.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(root); back_.M = self; back_.set_anchors_preset(Control.PRESET_FULL_RECT); back_.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(back_)
+	body.layout_direction = Control.LAYOUT_DIRECTION_RTL; body.anchor_bottom = 1; body.offset_left = 76; body.offset_right = 76 + W0 + 14; body.offset_bottom = -70; body.mouse_filter = Control.MOUSE_FILTER_IGNORE; body.add_theme_constant_override("separation", 0); root.add_child(body); top.mouse_filter = Control.MOUSE_FILTER_IGNORE; body.add_child(top)
+	lines.add_theme_constant_override("separation", 3); lines.size_flags_horizontal = Control.SIZE_EXPAND_FILL; scroll.add_child(lines); scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; body.add_child(scroll); make_lobby()
+	var b := scroll.get_v_scroll_bar(); b.custom_minimum_size.x = 5
+	for e in [["scroll", .08], ["grabber", .4], ["grabber_highlight", .6], ["grabber_pressed", .7]]: var s := StyleBoxFlat.new(); s.bg_color = Color(UI.PAPER, e[1]); s.content_margin_left = 2.5; s.content_margin_right = 2.5; b.add_theme_stylebox_override(e[0], s)
 
-func loading(s: String, p: float) -> void: page = "load"; root.visible = true; sub.text = s; bar.value = p; hint.visible = false; bar.visible = true; scroll.visible = false; lob.visible = false
-func close() -> void: root.visible = false; page = ""
+func loading(s: String, p: float) -> void: page = "load"; root.visible = true; load_s = s; load_p = p; body.visible = false; lob.visible = false; load_q = maxf(load_q, p - .12); back_.queue_redraw()
+func close() -> void: root.visible = false; page = ""; G.stage.leave()
 
 func pages(p: String) -> Array:
 	var back := func(_d): open(from)
 	match p:
-		"main": return [["התחלת משחק", func(_d): G.lobby()], ["משחקים", func(d): Config.squad = posmod(Config.squad + d, 4); Config.save(); open("main", cur), Config.TEAM[Config.squad], true], ["שעה ומזג אוויר", func(d): var k := Weather.NAMES.keys(); Config.sky = k[posmod(k.find(Config.sky) + d, k.size())]; Config.save(); open("main", cur), Weather.NAMES[Config.sky], true], ["דרגה וצבעי נשק", func(_d): open("prof"), Profile.RANKS[Profile.rank()]], ["סיור ברעננה", func(_d): open("tour"), "בלי יריבים"], ["הגדרות", func(_d): open("set")], ["מקשים", func(_d): open("keys")], ["קרדיטים", func(_d): open("cred")], ["יציאה", func(_d): G.get_tree().quit()]]
+		"main": return [["התחלת משחק", func(_d): G.lobby()], ["משחקים", func(d): Config.squad = posmod(Config.squad + d, 4); Config.save(); G.stage.team(); open("main", cur), Config.TEAM[Config.squad], true], ["שעה ומזג אוויר", func(d): var k := Weather.NAMES.keys(); Config.sky = k[posmod(k.find(Config.sky) + d, k.size())]; Config.save(); mood(); open("main", cur), Weather.NAMES[Config.sky], true], ["דרגה וצבעי נשק", func(_d): open("prof"), Profile.RANKS[Profile.rank()]], ["סיור ברעננה", func(_d): open("tour"), "בלי יריבים"], ["הגדרות", func(_d): open("set")], ["מקשים", func(_d): open("keys")], ["קרדיטים", func(_d): open("cred")], ["יציאה", func(_d): G.get_tree().quit()]]
 		"pause": return [["המשך", func(_d): G.resume()]] + ([["מעבר למקום אחר", func(_d): open("tour")]] if G.tour else []) + [["הגדרות", func(_d): open("set")], ["מקשים", func(_d): open("keys")], ["יציאה לתפריט", func(_d): G.quit_match()]]
 		"prof":
 			var o := [["חזרה", back]]
-			for i in Profile.SKINS.size(): o.append(["צבע %s" % Profile.SKINS[i][0], func(_d): var ok := Profile.opened(i); Profile.choose(i); ViewModel.paint(); G.sfx.play("tick"); if ok: open("prof", i + 1), "על הנשק" if Profile.d.skin == i else "פתוח" if Profile.opened(i) else "נפתח בדרגת %s" % Profile.RANKS[Profile.SKINS[i][1]]])
+			for i in Profile.SKINS.size(): o.append([Profile.SKINS[i][0], func(_d): var ok := Profile.opened(i); Profile.choose(i); ViewModel.paint(); G.sfx.play("tick" if ok else "no"); if ok: open("prof", i + 1), "על הנשק" if Profile.d.skin == i else "פתוח" if Profile.opened(i) else "נפתח בדרגת %s" % Profile.RANKS[Profile.SKINS[i][1]]])
 			return o
 		"tour":
 			var o := [["חזרה", back]]
@@ -88,28 +150,39 @@ func pages(p: String) -> Array:
 		"end": return [["משחק נוסף", func(_d): G.lobby(), "רווח"], ["לתפריט הראשי", func(_d): G.quit_match()]]
 	return [["חזרה", back]]
 func saved() -> void: Config.save(); open("set", cur)
+## the street behind the menu has the hour that was chosen
+func mood() -> void: G.weather.make("dusk" if Config.sky == "any" else Config.sky)
 
 func open(p: String, k := 0) -> void:
 	if p in ["main", "pause"]: from = p
-	page = p; root.visible = true; root.get_node("bg").visible = false; side.visible = true; lob.visible = false; bar.visible = false; scroll.visible = true; hint.visible = true; logo.visible = p in ["main", "pause"]; sub.visible = p == "main"; sub.text = "באטל רויאל על המפה של רעננה"; items = pages(p); btns.clear()
+	var same := page == p; page = p; root.visible = true; body.visible = true; lob.visible = false; items = pages(p); btns.clear(); top.custom_minimum_size.y = {"main": 262, "end": 70}.get(p, 146)
+	if not same: opened_at = clock
+	if G.state in ["menu", "end"]: G.stage.view({"prof": "gun", "tour": "city", "end": "hero"}.get(p, "team"))
+	if p == "main" and not same: mood()
+	var at := scroll.scroll_vertical if same else 0
 	for c in lines.get_children(): lines.remove_child(c); c.queue_free()
 	if p == "keys": keys_page()
-	if p == "cred": var l := label(Label.new(), 15); l.text = CRED; l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size = Vector2(640, 0); l.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; lines.add_child(l)
+	if p == "cred": var l := label(Label.new(), 15, UI.DIM); l.text = CRED; l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size = Vector2(W0, 0); lines.add_child(l)
 	if p == "end": end_page()
-	if p == "prof": prof_page()
+	if p == "prof": lines.add_child(Panel_.new(prof_draw, 236))
 	for i in items.size():
-		var it: Array = items[i]; var adj := it.size() > 3; var b := button(it[0], ("‹ %s ›" % it[2] if adj else it[2]) if it.size() > 2 else ""); lines.add_child(b); btns.append(b); b.mouse_entered.connect(func(): pick(i)); b.pressed.connect(func(): cur = i; it[1].call(-1 if adj and b.get_local_mouse_position().x > 95 and b.get_local_mouse_position().x < 190 else 1))
-	pick(mini(k, items.size() - 1)); scroll.scroll_vertical = 0
+		var it: Array = items[i]; var b := Row.new(it[0], it[2] if it.size() > 2 else ""); b.adj = it.size() > 3; b.big = i == 0 and p in ["main", "pause", "end"]; b.born = 9.0 if same else -.025 * mini(i, 12)
+		if b.big: b.custom_minimum_size.y = 62
+		if p == "prof" and i: var s: Array = Profile.SKINS[i - 1]; b.col = Color(s[2].linear_to_srgb(), 1); b.closed = not Profile.opened(i - 1)
+		lines.add_child(b); btns.append(b); b.mouse_entered.connect(func(): if cur != i: G.sfx.play("tick", -16); pick(i)); b.pressed.connect(func(): cur = i; it[1].call(-1 if b.adj and b.get_local_mouse_position().x < 60 else 1))
+	pick(mini(k, items.size() - 1)); 
+	if same: btns[cur].a = 1
+	scroll.scroll_vertical = at
 func pick(i: int) -> void:
 	cur = posmod(i, items.size())
-	for n in btns.size(): paint(btns[n], n == cur)
+	for n in btns.size(): btns[n].on = n == cur
 	var b := btns[cur]; (func(): if is_instance_valid(b) and b.is_inside_tree() and scroll.is_ancestor_of(b): scroll.ensure_control_visible(b)).call_deferred()
 ## returns true when the key was for the menu
 func key(c: int) -> bool:
 	if page == "" or page == "lobby" or page == "load": return false
 	match c:
-		KEY_DOWN: pick(cur + 1)
-		KEY_UP: pick(cur - 1)
+		KEY_DOWN: pick(cur + 1); G.sfx.play("tick", -16)
+		KEY_UP: pick(cur - 1); G.sfx.play("tick", -16)
 		KEY_LEFT, KEY_RIGHT: if items[cur].size() > 3: items[cur][1].call(1 if c == KEY_LEFT else -1)
 		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: if page != "end" or G.wall > end_at: items[cur][1].call(1)
 		KEY_ESCAPE:
@@ -118,46 +191,60 @@ func key(c: int) -> bool:
 		_: return false
 	return true
 
+## a part of a page that is drawn, not built
+class Panel_ extends Control:
+	var f: Callable
+	var t := 0.0
+	func _init(g: Callable, h: float) -> void: f = g; custom_minimum_size = Vector2(W0, h); mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _process(dt: float) -> void: t += dt; queue_redraw()
+	func _draw() -> void: f.call(self, t)
+
 func keys_page() -> void:
-	var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 26); g.add_theme_constant_override("v_separation", 5)
-	for k in KEYS: var a := label(Label.new(), 17, Color("ffd28a"), Hud.bold); a.text = k[0]; a.custom_minimum_size.x = 120; g.add_child(a); var b := label(Label.new(), 17); b.text = k[1]; g.add_child(b)
-	lines.add_child(g)
+	var h := 27.0; lines.add_child(Panel_.new(func(c: Panel_, _t):
+		for i in KEYS.size(): var y := i * h; UI.key(c, Vector2(c.size.x, y + 19), KEYS[i][0], 14); UI.txt(c, Vector2(c.size.x - 116, y + 19), KEYS[i][1], 16, UI.PAPER, 1, UI.semi), KEYS.size() * h + 12))
 
-## a row of numbers in boxes
-func boxes(l: Array, px := 36) -> void:
-	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 12); lines.add_child(h)
-	for e in l:
-		var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", flat(Color(.047, .055, .035, .78), Hud.GOLD)); var v := VBoxContainer.new(); var n := label(Label.new(), px, Color("f3efe3"), Hud.bold); n.text = str(e[0]); n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; var m := label(Label.new(), 15); m.text = e[1]; v.add_child(n); v.add_child(m); p.add_child(v); h.add_child(p)
-## rank, and how far to the next one
-func rank_bar() -> void:
-	var r := Profile.rank(); var a := label(Label.new(), 30, Hud.GOLD, Hud.bold); a.text = "דרגה: " + Profile.RANKS[r]; lines.add_child(a); var b := ProgressBar.new(); b.custom_minimum_size = Vector2(470, 9); b.show_percentage = false; b.max_value = 1; b.value = Profile.part(); b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; b.add_theme_stylebox_override("background", flat2(Color(1, 1, 1, .13))); b.add_theme_stylebox_override("fill", flat2(Hud.GOLD)); lines.add_child(b)
-	var c := label(Label.new(), 15); c.text = "%d נקודות. הדרגה הגבוהה ביותר" % Profile.d.xp if r == Profile.RANKS.size() - 1 else "%d נקודות. עוד %d לדרגת %s" % [Profile.d.xp, Profile.from(r + 1) - Profile.d.xp, Profile.RANKS[r + 1]]; lines.add_child(c)
-func prof_page() -> void:
-	var d := Profile.d; rank_bar(); boxes([[d.games, "משחקים"], [d.wins, "ניצחונות"], [d.kills, "חיסולים"], [d.most, "שיא במשחק"], [d.best if d.best else "אין", "מקום הכי טוב"]], 28); boxes([[d.dmg, "נזק"], [d.saves, "חברים שהצלת"], ["%d:%02d" % [d.time / 3600, d.time / 60 % 60], "שעות משחק"]], 28)
+## numbers in a row, thin lines between them
+func numbers(c: Panel_, y: float, l: Array, px := 38) -> void:
+	var w := c.size.x / l.size()
+	for i in l.size(): var x := c.size.x - (i + .5) * w; UI.txt(c, Vector2(x, y), str(l[i][0]), px, UI.PAPER, 0, UI.head); UI.txt(c, Vector2(x, y + 21), l[i][1], 15, UI.DIM, 0, UI.semi); if i: c.draw_rect(Rect2(x + w / 2, y - 26, 1, 46), Color(UI.PAPER, .18))
+## rank, and how far to the next one; the points of the last match run in
+func rank_bar(c: Panel_, y: float, xp: float) -> void:
+	var r := Profile.rank(int(xp)); var top_ := r == Profile.RANKS.size() - 1; var x := c.size.x; var L := x - 82; UI.badge(c, r, Vector2(x - 30, y + 16), 32); UI.txt(c, Vector2(x - 82, y + 6), Profile.RANKS[r], 32, UI.GOLD, 1, UI.head)
+	UI.bar(c, Rect2(0, y + 20, L, 7), 1.0 if top_ else (xp - Profile.from(r)) / (Profile.from(r + 1) - Profile.from(r)), UI.GOLD, Color(1, 1, 1, .16), 3); UI.txt(c, Vector2(L, y + 48), "%d נקודות" % xp, 16, UI.DIM, 1, UI.semi); UI.txt(c, Vector2(0, y + 48), "הדרגה הגבוהה ביותר" if top_ else "עוד %d לדרגת %s" % [Profile.from(r + 1) - xp, Profile.RANKS[r + 1]], 16, UI.DIM, -1, UI.semi)
+func prof_draw(c: Panel_, _t: float) -> void:
+	var d := Profile.d; rank_bar(c, 24, d.xp); numbers(c, 126, [[d.games, "משחקים"], [d.wins, "ניצחונות"], [d.kills, "חיסולים"], [d.most, "שיא במשחק"]], 32); numbers(c, 192, [[d.best if d.best else "אין", "מקום הכי טוב"], [d.dmg, "נזק"], [d.saves, "חברים שהצלת"], ["%d:%02d" % [d.time / 3600, d.time / 60 % 60], "שעות משחק"]], 32)
 
-func ended() -> void: end_at = G.wall + .7; from = "main"; open("end")
+func ended() -> void: end_at = G.wall + .7; from = "main"; page = ""; open("end")
 func end_page() -> void:
-	var a := label(Label.new(), 76, Color("f3efe3"), Hud.bold); a.text = "רעננה שלך" if G.win else "המשחק נגמר"; lines.add_child(a); var b := label(Label.new(), 20); b.text = ("הצוות שלכם נשאר אחרון." if G.squad else "נשארת אחרי כולם.") if G.win else "הירי הגיע מ%s." % G.end_info.by if G.end_info.by != "" else "האזור הבטוח היה רחוק מדי."; lines.add_child(b)
-	var t := int(G.end_info.t); boxes([[1 if G.win else G.P.place, "מקום מתוך %d" % ((G.NB + 1) / (G.squad + 1))], [G.P.kills, "חיסולים"], [roundi(G.dmg), "נזק"], ["%d:%02d" % [t / 60, t % 60], "זמן"]])
-	var L := Profile.last
-	if L: var x := label(Label.new(), 19, Color("ffd28a")); x.text = "+%d נקודות: " % L.xp + ", ".join(L.lines.map(func(e): return "%s %d" % e)); x.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; x.custom_minimum_size.x = 640; x.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; lines.add_child(x)
-	if L and L.b > L.a: var y := label(Label.new(), 22, Color("7be36a"), Hud.bold); y.text = "עלית לדרגת %s!" % Profile.RANKS[L.b] + (" נפתח צבע נשק: " + ", ".join(L.open) if L.open else ""); lines.add_child(y)
-	rank_bar()
-	var sp := Control.new(); sp.custom_minimum_size.y = 20; lines.add_child(sp)
+	var L := Profile.last; var lines_: Array = L.lines if L else []; var up: bool = L and L.b > L.a; var H := 300.0 + lines_.size() * 27 + (116 if L else 0) + (34 if up else 0)
+	lines.add_child(Panel_.new(func(c: Panel_, t: float):
+		var e := clampf(t / .5, 0, 1); e = 1 - pow(1 - e, 3); var x := c.size.x; var tt := int(G.end_info.t); UI.txt(c, Vector2(x, 74), "רעננה שלך" if G.win else "המשחק נגמר", int(lerpf(112, 84, e)), Color(UI.GOLD if G.win else UI.PAPER, e), 1, UI.head)
+		UI.txt(c, Vector2(x, 110), ("הצוות שלכם נשאר אחרון." if G.squad else "נשארת אחרי כולם.") if G.win else "הירי הגיע מ%s." % G.end_info.by if G.end_info.by != "" else "האזור הבטוח היה רחוק מדי.", 20, UI.DIM, 1, UI.semi); c.draw_rect(Rect2(x * (1 - e), 130, x * e, 2), UI.GOLD)
+		numbers(c, 184, [["%d/%d" % [1 if G.win else G.P.place, (G.NB + 1) / (G.squad + 1)], "מקום"], [G.P.kills, "חיסולים"], [roundi(G.dmg), "נזק"], ["%d:%02d" % [tt / 60, tt % 60], "זמן"]], 42); var y := 248.0
+		for i in lines_.size(): var a := clampf((t - .5 - i * .14) / .2, 0, 1); UI.txt(c, Vector2(x + (1 - a) * 30, y), lines_[i][0], 18, Color(UI.PAPER, a), 1, UI.semi); UI.txt(c, Vector2(0, y), "+%d" % lines_[i][1], 21, Color(UI.GOLD, a), -1, UI.head); y += 27
+		if L: rank_bar(c, y + 14, Profile.d.xp - L.xp * (1 - smoothstep(.9, 2.6, t))); y += 90
+		if up and t > 2.2: UI.txt(c, Vector2(x, y + 8), "עלית לדרגת %s!" % Profile.RANKS[L.b] + (" נפתח צבע נשק: " + ", ".join(L.open) if L.open else ""), 21, UI.GREEN, 1), H))
 
 # ---------- lobby: the map and the choice of the first weapon
+class Lobby extends Control:
+	var M: Menu
+	func _draw() -> void:
+		var w := size.x; var h := size.y; var x := w - 40; var G := M.G; draw_rect(Rect2(0, 0, w, h), Color("0d1012")); UI.grad(self, Rect2(w - 640, 0, 640, h), Color(UI.INK, 0), UI.INK); UI.corners(self, Rect2(M.lob_map.position, M.lob_map.size).grow(7), 26, Color(UI.PAPER, .5))
+		var s := maxf(0, G.wait); UI.txt(self, Vector2(x, 62), "הטיסה יוצאת בעוד", 19, UI.DIM, 1, UI.semi); var c := Vector2(w - 480, 82); draw_arc(c, 42, 0, TAU, 60, Color(UI.PAPER, .14), 5, true); draw_arc(c, 42, -PI / 2, -PI / 2 + TAU * s / 20, 60, UI.GOLD, 5, true); UI.txt(self, c + Vector2(0, 15), str(ceili(s)), 42, UI.PAPER, 0, UI.head)
+		UI.txt(self, Vector2(x, 112), Config.TEAM[Config.squad] + ", " + Weather.NAMES[G.weather.kind], 44, UI.PAPER, 1, UI.head); var g: Dictionary = Guns.GUNS[Config.gun]; var y := 166.0
+		UI.txt(self, Vector2(x, y + 24), g.n, 34, UI.GOLD, 1, UI.head); UI.txt(self, Vector2(x, y + 48), g.type, 17, UI.DIM, 1, UI.semi); UI.fit(self, Config.gun, Rect2(w - 520, y - 8, 230, 84))
+		var i := 0
+		for e in [["נזק", g.dmg * g.get("pellets", 1) / 120.0], ["קצב", g.rpm / 850.0], ["טווח", g.range / 500.0], ["דיוק", 1 - sqrt(g.spread / .05)]]: var o := Vector2(x - (i % 2) * 242, y + 84 + (i / 2) * 26); UI.txt(self, o, e[0], 15, UI.DIM, 1, UI.semi); UI.bar(self, Rect2(o.x - 222, o.y - 9, 172, 6), clampf(e[1], .04, 1), UI.PAPER, Color(1, 1, 1, .14), 3); i += 1
+		UI.txt(self, Vector2(x, y + 144), "הנשק שיחכה בנחיתה", 16, UI.DIM, 1, UI.semi)
 func make_lobby() -> void:
-	lob.set_anchors_preset(Control.PRESET_FULL_RECT); lob.visible = false; root.add_child(lob); lob.add_child(lob_map); var p := ColorRect.new(); p.color = Color("0f110c"); p.anchor_left = 1; p.anchor_right = 1; p.anchor_bottom = 1; p.offset_left = -500; p.offset_right = 0; lob.add_child(p)
-	var v := VBoxContainer.new(); v.layout_direction = Control.LAYOUT_DIRECTION_RTL; v.set_anchors_preset(Control.PRESET_FULL_RECT); v.offset_left = 28; v.offset_right = -28; v.offset_top = 30; v.offset_bottom = -24; v.add_theme_constant_override("separation", 10); p.add_child(v); var a := label(Label.new(), 18); a.text = "הטיסה יוצאת בעוד"; v.add_child(a); label(lob_n, 74, Hud.GOLD, Hud.bold); lob_n.add_theme_constant_override("line_spacing", -20); v.add_child(lob_n); var c := label(Label.new(), 18); c.text = "בחרו נשק. הוא יחכה לכם בנחיתה"; v.add_child(label(lob_w, 18, Color("ffd28a"))); v.add_child(c)
+	lob.M = self; lob.set_anchors_preset(Control.PRESET_FULL_RECT); lob.visible = false; root.add_child(lob); lob.add_child(lob_map); var v := VBoxContainer.new(); v.layout_direction = Control.LAYOUT_DIRECTION_RTL; v.anchor_bottom = 1; v.offset_left = 40; v.offset_right = 524; v.offset_top = 324; v.offset_bottom = -30; v.add_theme_constant_override("separation", 10); lob.add_child(v)
 	var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 8); g.add_theme_constant_override("v_separation", 8); g.size_flags_vertical = Control.SIZE_EXPAND_FILL; v.add_child(g)
-	for i in 8:
-		var k: String = Guns.KINDS[i]; var b := Button.new(); b.custom_minimum_size = Vector2(218, 100); b.focus_mode = Control.FOCUS_NONE; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.size_flags_vertical = Control.SIZE_EXPAND_FILL; var t := TextureRect.new(); t.texture = load("res://assets/ui/%s.webp" % k); t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; t.set_anchors_preset(Control.PRESET_FULL_RECT); t.offset_left = 14; t.offset_right = -14; t.offset_top = 8; t.offset_bottom = -32; t.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(t)
-		for e in [[Guns.GUNS[k].type, HORIZONTAL_ALIGNMENT_LEFT], [str(i + 1), HORIZONTAL_ALIGNMENT_RIGHT]]: var l := label(Label.new(), 15, Color("f3efe3"), Hud.bold); l.text = e[0]; l.horizontal_alignment = e[1]; l.anchor_right = 1; l.anchor_top = 1; l.anchor_bottom = 1; l.offset_left = 10; l.offset_right = -10; l.offset_top = -29; l.offset_bottom = -6; l.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(l)
-		b.pressed.connect(func(): G.choose(i)); g.add_child(b); cards.append(b)
-	var f := button("קופצים", "רווח"); f.custom_minimum_size.x = 444; paint(f, true); f.pressed.connect(func(): G.fly()); v.add_child(f)
-func lobby() -> void: page = "lobby"; root.visible = true; root.get_node("bg").visible = true; side.visible = false; lob.visible = true; lob_map.setup(G, true); lob_w.text = "מזג האוויר היום: " + Weather.NAMES[G.weather.kind]; chosen()
-func chosen() -> void:
-	for i in 8: var on: bool = Guns.KINDS[i] == Config.gun; for s in ["normal", "hover", "pressed"]: var b := flat2(Color("4a3d1d") if on else Color("34372b") if s == "hover" else Color("22251c")); b.border_width_bottom = 4; b.border_color = Hud.GOLD if on else Color("6c6a5c"); cards[i].add_theme_stylebox_override(s, b)
+	for i in 8: var b := Card.new(Guns.KINDS[i], i + 1); b.pressed.connect(func(): G.choose(i)); g.add_child(b); cards.append(b)
+	go_b = Row.new("קופצים עכשיו", "רווח"); go_b.big = true; go_b.on = true; go_b.custom_minimum_size.y = 60; go_b.pressed.connect(func(): G.fly()); v.add_child(go_b)
+func lobby() -> void: page = "lobby"; root.visible = true; body.visible = false; lob.visible = true; G.stage.leave(); lob_map.setup(G, true); chosen()
+func chosen() -> void: for i in 8: cards[i].on = Guns.KINDS[i] == Config.gun
 func tick() -> void:
+	if not root.visible: return
+	clock += G.get_process_delta_time(); back_.queue_redraw()
 	if page != "lobby": return
-	lob_n.text = str(maxi(0, ceili(G.wait))); var s := minf(lob.size.y * .96, lob.size.x - 540); lob_map.size = Vector2(s, s); lob_map.position = Vector2((lob.size.x - 500 - s) / 2, (lob.size.y - s) / 2); lob_map.queue_redraw()
+	var s := minf(lob.size.y * .92, lob.size.x - 620); lob_map.size = Vector2(s, s); lob_map.position = Vector2((lob.size.x - 540 - s) / 2, (lob.size.y - s) / 2); lob_map.queue_redraw(); lob.queue_redraw()

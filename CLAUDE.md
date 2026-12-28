@@ -23,6 +23,14 @@ The user decided to move everything to Godot and keep it on GitHub, to work from
   - Tests: `gear`, `squad`, `cars`, `zip`, `weather`, `rank`; pictures `newpics`, `skypics`, `menupics` (need `--fixed-fps 60`). `RR_SQUAD=0..3`, `RR_SKY=day|dusk|night|rain` for any test. `run()` in tests calls `step` only; what lives in `city()` (weather, streaming) needs `frames()`.
   - Not checked: frame rate at night and in rain, sounds by ear, played by hand.
   - Known: 11 of the 5,939 halls are listed twice in `city/halls` (two doorways cut in one house, only one furnished; 380, 411, 413, 696 and others). Fix in `tools/halls.gd cut`, then run it again.
+- New look (2026-12-28), chosen by the user: military and cinematic, all four parts (menu, match screen, city, weapons and effects).
+  - `ui.gd` (class UI): palette, fonts (`assets/font`, Noto Sans Hebrew, OFL, downloaded with the user's approval; `UI.head` for titles and numbers), drawn signs (`UI.sign_`), rank badges (`UI.badge`), bars. Everything on the screen is drawn with it; the fonts have no arrows or symbols, so draw them.
+  - `stage.gd` (class Stage): the team, or the chosen weapon, in a street behind the menu. `view("team"|"hero"|"gun"|"city")`, `leave()` when a match starts, `team()` after the squad or weapon changed.
+  - `menu.gd`, `hud.gd` rewritten; same `open / pick / key / items / btns` as before. A Control that runs right to left counts its anchors from the right as well: put the offsets from the "left". Kill list entries are made by `Game.tell`; words under the crosshair by `hud.medal`.
+  - `sparks.gdshader` kinds: 0 smoke and dust, 1 flash, 2 ring on the ground, 3 streak. `World.whiten` repairs colours in the Compatibility renderer (cloud, weak computers), so pictures from the cloud now show the right tree and car colours. `World.mellow`: the hand-made landmarks were four times too bright on every computer.
+  - "+$200" in a Hebrew line comes out reversed: write "$200".
+  - Picture tests: `menupics`, `endpics`, `hudpics`, `fxpics`, `stagepics`, `skypics`. The gear test "hurt bot hides and bandages" fails about once in 16 runs, also before this change.
+  - Not checked: the look and the frame rate on a real graphics card (the cloud has no ambient occlusion and no blur behind the team), a Mac, mouse clicks on the new menu.
 - Not in Godot: the photographed street (splat). Not checked: the halls and stairs on a real graphics card (light, frame rate). Also not checked: a match played by hand, sounds by ear, a Mac, mouse clicks on the menu (keys only).
 - GDScript trap: in a one-line `if a: x; if b: y; z` the `z` belongs to the inner `if`.
 - The repository leaves out (see .gitignore) source-assets, unreal projects, backups, `data/mapillary-city.json`, training results, the Godot program and `.env.local`; they exist only on the Windows computer.

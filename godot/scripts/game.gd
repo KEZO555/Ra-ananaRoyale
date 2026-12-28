@@ -44,6 +44,7 @@ var aid_at: Person        # a wounded friend within reach
 var spec: Person          # whom the picture follows after the player is out
 var sq_t := 0.0
 var downs := 0
+var stage := Stage.new()
 var hud: Hud
 var menu: Menu
 var state := "load"
@@ -77,6 +78,7 @@ var no_ads := false
 var later := []           # [when, what]
 var feed := []
 var msg := ""
+var P_hit := -9.0        # when the player last lost health
 var big_s := ""
 var big_t := 0.0
 var map_on := false
@@ -110,7 +112,7 @@ func _ready() -> void:
 	sfx.vol = Config.vol; add_child(sfx); add_child(fx); diff = Config.DIFF[Config.diff][1]
 	await get_tree().process_frame
 	await W.build(Config.q)
-	add_child(weather); weather.setup(self); weather.make("day"); stops = W.D.stops; hud.ready_map(); indoor = W.spots.size()
+	add_child(weather); weather.setup(self); weather.make("day"); add_child(stage); stage.setup(self); stops = W.D.stops; hud.ready_map(); indoor = W.spots.size()
 	for h in W.halls.list: W.spots.append(h.spot())
 	attic = W.spots.size()
 	for h in W.halls.list: if h.st: W.spots.append(h.loft()); lofts.append(h.H)
@@ -335,7 +337,7 @@ func clear() -> void:
 	if not P.ride.is_empty(): P.ride.l.g.queue_free(); P.ride = {}
 	sfx.ride(-1); seed_ = randi() % 1000000; supply = null; mark_at = null; near_gun = null
 	for n in nades: n.m.queue_free()
-	nades.clear(); gear.clear(); trail.clear(); zips.clear(); sfx.loop(sfx.cable, 0); spec = null; aid_at = null; downs = 0; later.clear(); t = 0; over = false; dmg = 0; grace = 1e9; hood = ""; feed.clear(); shop(false); show_map(false)
+	nades.clear(); gear.clear(); trail.clear(); zips.clear(); sfx.loop(sfx.cable, 0); spec = null; aid_at = null; downs = 0; later.clear(); t = 0; over = false; dmg = 0; grace = 1e9; hood = ""; feed.clear(); hud.medals.clear(); hud.hp_ = 100; hud.card = -99.0; shop(false); show_map(false)
 
 func reset() -> void:
 	var p := P.pos; P = Player.new(); P.pos = p; P.armor = 50; P.mode = "plane"; P.plates = 1; P.meds = 1; P.nades = 1; P.smokes = 1; P.flashes = 1; P.team = 1 if squad else 0; P.money = 300; P.slots = [Guns.make("pistol"), null, null]; P.res = {"קל": 60, "רובה": 0, "כבד": 0, "רימונים": 0}; vm.arm(P.slot()); cam.rotation = Vector3.ZERO
@@ -359,7 +361,7 @@ func add_bot() -> void:
 	else: var n := W.nodes[drops[randi() % drops.size()]]; b.drop(n.x, n.z, n.y + 230 + i * 15 + randf() * 160)
 func fly() -> void:
 	while bots.size() < NB: add_bot()
-	all = [P]; all.append_array(bots); left = all.size(); t = 0; zone.left = ZP[0][0] + 40; P.yaw = atan2(-pl.d.x, -pl.d.z); P.pitch = -.5; plane.visible = true; play(); big("בחרו איפה לקפוץ")
+	all = [P]; all.append_array(bots); left = all.size(); t = 0; zone.left = ZP[0][0] + 40; P.yaw = atan2(-pl.d.x, -pl.d.z); P.pitch = -.5; plane.visible = true; play(); hud.card = wall
 
 ## some of those still high in the air come down near the player: company from the first minute
 func company() -> void:
@@ -608,7 +610,7 @@ func damage(a: Person, d: float, by: Person, gas_ := false, head := false) -> vo
 	if not gas_ and a.armor > 0: var s := minf(a.armor, d * .75); a.armor -= s; d -= s
 	a.hp -= d
 	if a == P:
-		P.hurt = minf(1, P.hurt + .28 + d / 90); P.shake += .14; sfx.play("hurt"); P.use = 0
+		P_hit = wall; P.hurt = minf(1, P.hurt + .28 + d / 90); P.shake += .14; sfx.play("hurt"); P.use = 0
 		if by and by != P: P.dir = atan2(-(by.pos.x - P.pos.x), -(by.pos.z - P.pos.z)); P.dir_t = 1.3
 	elif by and by != P and a.tgt == null: a.tgt = by; a.seen = t; a.react = .4
 	elif by == P and a.tgt != P and randf() < .6: a.tgt = P; a.seen = t; a.react = .35
@@ -628,20 +630,25 @@ func kill(a: Person, by: Person, gas_: bool, head: bool) -> void:
 		if x.up() and x.friend(a): stand = true
 	left = n
 	if by and by != a: by.kills += 1; if not by.is_p: by.hp = minf(100, by.hp + 35)
-	feed.push_front([wall + 7, "%s %s %s" % [by.name, "◎" if head else "✕", a.name] if by and by != a else "%s %s" % [a.name, "מחוץ לאזור" if gas_ else "✕"], by == P or a == P]); if feed.size() > 5: feed.pop_back()
+	tell(a, by, "gas" if gas_ and by == null else "", head)
 	if a != P:
 		a.die((-sin(a.yaw)) * (by.pos.x - a.pos.x) - cos(a.yaw) * (by.pos.z - a.pos.z) < 0 if by else true)
 		if a.pos.distance_to(P.pos) < 260:
 			add_loot("gun", a.pos + Vector3(.6, 0, 0), {gun = Guns.make(a.k, [0, 0, 1, 2][randi() % 4])}); add_loot("ammo", a.pos + Vector3(-.6, 0, .3))
 			if randf() < .5: add_loot("plate", a.pos + Vector3(0, 0, .8))
 			if randf() < .25: add_loot("med", a.pos + Vector3(0, 0, -.8))
-		if by == P: sfx.play("kill"); money(200); big("%s בחוץ, +$200" % a.name, 1.3)
+		if by == P: sfx.play("kill"); money(200); hud.medal("חיסלת את %s" % a.name, ["$200"] + (["פגיעה בראש"] if head else []) + (["%d מ׳" % roundi(a.pos.distance_to(P.pos))] if a.pos.distance_to(P.pos) > 50 else []), UI.RED)
 	else: sfx.ride(-1); P.place = n + 1; if squad: big("הצוות ממשיך בלעדיך", 2.5)
 	if not stand:      # nobody is left to help the wounded of this team
 		for x: Person in all: if x.alive and x.down and x.friend(a): kill(x, x.downer, false, false); return
 	if over: return
 	if foes == 0 and mine: finish(true, null)
 	elif not mine: P.place = teams() + 1 if squad else n + 1; finish(false, P.by)
+## a line in the list on the right: b has taken out a, with what, how: gas, down or nothing
+func tell(a: Person, b: Person, how: String, head: bool) -> void:
+	var k := ""
+	if b and b != a: k = P.slot().k if b == P else b.k
+	feed.push_front({t = wall + 7, a = a, b = b if b != a else null, k = k, how = how, head = head}); if feed.size() > 5: feed.pop_back()
 func teams() -> int:
 	var o := {}
 	for x: Person in all: if x.alive: o[x.team if x.team else x] = true
@@ -650,10 +657,10 @@ func teams() -> int:
 # ---------- friends: wounded, helped up, brought back
 func knock(a: Person, by: Person) -> void:
 	a.down = true; a.hp = 100; a.armor = 0; a.help = 0; a.downer = by; a.crouch = false; a.tgt = null; downs += 1
-	feed.push_front([wall + 7, "%s ↓ %s" % [by.name, a.name] if by and by != a else "%s נפצע" % a.name, by == P or a == P]); if feed.size() > 5: feed.pop_back()
+	tell(a, by, "down", false)
 	if a == P: dismount(); zip_off(); P.climb = {}; P.use = 0; P.rl = 0; P.slide = 0; shop(false); M.l = false; big("נפצעת קשה", 2); sfx.play("hurt", 3)
 	elif a.friend(P): big("%s צריך עזרה" % a.name, 1.6); sfx.play("alarm", -10)
-	elif by == P: sfx.play("kill"); big("%s פצוע" % a.name, 1.1)
+	elif by == P: sfx.play("kill"); hud.medal("%s פצוע" % a.name, [])
 func aid(o: Person, dt: float) -> void:
 	o.aid_t = t; o.help += dt / 4
 	if o.help < 1: return
@@ -741,7 +748,8 @@ func fire() -> void:
 	if hits: P.hm_c = Color("ff4a30") if kl else Color("ffd23f") if hd else Color.WHITE; P.hm_t = .28; if not kl: sfx.play("hit", 0, 1.4 if hd else 1.0)
 	var rc: float = g.rec * (.7 if x.has("grip") else 1.0); var ad := lerpf(1, .72, ads) * (.8 if P.crouch else 1.0); P.rp += rc * ad * (.85 + randf() * .3); P.ry += rc * ad * (randf() - .47) * .7; vm.fire(clampf(g.rec * 42, .4, 1.6)); P.shake += g.rec * 1.5; sfx.play("shot_quiet" if x.has("supp") else "shot_" + s.k, -2)
 	if not x.has("supp"): flash.position = mz; flash.light_energy = 5
-	if not g.has("shell"): fx.part(C * Vector3(.05, -.05, -.3), C.basis * Vector3(2.2, 2, 0) + P.vel, .55, .02, 0, Color(.9, .6, .2, 1), 12, .2)
+	fx.shot(mz, -C.basis.z, P.vel, x.has("supp"))
+	if not g.has("shell"): fx.case_(C * Vector3(.07, -.06, -.34), C.basis * Vector3(1.9 + randf() * .8, 1.7 + randf() * .6, .3) + P.vel, s.k == "shotgun", W.ph.ground(P.pos.x, P.pos.z, P.pos.y, .5))
 
 # ---------- player movement
 func enter() -> void:
@@ -904,14 +912,14 @@ func upd_later() -> void:
 	for e in later.duplicate(): if wall >= e[0]: later.erase(e); e[1].call()
 
 func _process(d: float) -> void:
-	if state == "load": return
+	if state == "load": menu.tick(); menu.load_q = move_toward(menu.load_q, menu.load_p, d * .5); return
 	var dt := minf(.05, d); wall += dt
 	if state == "play": step(dt)
 	elif state == "lobby":
 		for i in 2: if bots.size() < NB: add_bot()
 		wait -= dt
 		if wait <= 0: fly()
-	elif state in ["menu", "end"]: orbit += dt * .03; var e := eye0(); cam.fov = 55; fov = 55; cam.position = e + Vector3(cos(orbit) * 150, 58, sin(orbit) * 150); cam.look_at(e + Vector3(0, 6, 0)); cam.rotate_object_local(Vector3.UP, -.2); vm.visible = false
+	elif state in ["menu", "end"]: vm.visible = false; stage.update(dt)
 	if state != "pause": fx.update(dt); flash.light_energy = damp(flash.light_energy, 0, 38, dt)
 	city(); big_t -= dt; gas_v = damp(gas_v, 1.0 if state == "play" and P.mode == "" and Vector2(P.pos.x - zone.x, P.pos.z - zone.z).length() > zone.r else 0.0, 4, dt)
 	var pl_ := state in ["play", "pause"]; grade.set_shader_parameter("hurt", clampf(P.hurt, 0, 1) if pl_ else 0.0); grade.set_shader_parameter("gas", gas_v if pl_ else 0.0); grade.set_shader_parameter("scope", 1.0 if pl_ and P.alive and P.mode == "" and Guns.GUNS[P.slot().k].has("scope") and vm.ads > .86 and P.ride.is_empty() else 0.0); grade.set_shader_parameter("blind", clampf((P.blind - t) / 2.2, 0, 1) if state == "play" and P.alive else 0.0); hud.update(dt); menu.tick()

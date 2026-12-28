@@ -42,12 +42,13 @@ func _init() -> void:
 
 func put(e: MeshInstance3D, m: Mesh) -> void:
 	e.mesh = m
-	for i in m.get_surface_count():
-		var a := m.surface_get_material(i)
-		if not vmats.has(a):
-			if a is StandardMaterial3D: var b: StandardMaterial3D = a.duplicate(); b.use_z_clip_scale = true; b.z_clip_scale = .1; vmats[a] = b
-			else: var b := ShaderMaterial.new(); b.shader = load("res://shaders/gun_view.gdshader"); vmats[a] = b
-		e.set_surface_override_material(i, vmats[a])
+	for i in m.get_surface_count(): e.set_surface_override_material(i, vmat(m.surface_get_material(i)))
+## the same material for something held close to the eye
+static func vmat(a: Material) -> Material:
+	if not vmats.has(a):
+		if a is StandardMaterial3D: var b: StandardMaterial3D = a.duplicate(); b.use_z_clip_scale = true; b.z_clip_scale = .1; vmats[a] = b
+		else: var b := ShaderMaterial.new(); b.shader = load("res://shaders/gun_view.gdshader"); vmats[a] = b
+	return vmats[a]
 
 ## the colour the player has chosen for all weapons
 static func paint() -> void:

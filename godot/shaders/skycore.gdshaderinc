@@ -13,9 +13,9 @@ vec3 dark(vec3 d, vec3 moon, float time) {
 vec3 heaven(vec3 d, vec3 sun, float time, vec3 mood) {
 	if (mood.z > .5) return grey(d, time);
 	if (mood.y > .5) return dark(d, sun, time);
-	float y = max(d.y, 0.), m = max(dot(d, sun), 0.), low = .5 + .5 * dot(d, sun); vec3 c = mix(mix(vec3(.72, .66, .56), mix(vec3(.42, .3, .42), vec3(1.05, .56, .32), low), mood.x), mix(vec3(.13, .27, .56), vec3(.1, .14, .34), mood.x), pow(clamp(y * 1.25, 0., 1.), .48));
+	float y = max(d.y, 0.), m = max(dot(d, sun), 0.), low = .5 + .5 * dot(d, sun); vec3 c = mix(mix(vec3(.72, .66, .56), mix(vec3(.46, .38, .44), vec3(1.15, .6, .32), low), mood.x), mix(vec3(.19, .33, .57), vec3(.12, .19, .33), mood.x), pow(clamp(y * 1.25, 0., 1.), .48));
 	c += vec3(1., .55, .22) * pow(m, 6.) * .38 * (1. - y) + vec3(1., .8, .5) * pow(m, 60.) * .7;
-	if (d.y > .015) { vec2 p = d.xz / (d.y + .12) * 1.15 + time * .004; float f = fb(p * 1.3 + fb(p * .7) * .8), k = smoothstep(.5, .78, f) * smoothstep(.015, .2, d.y), l = fb(p * 1.3 + sun.xz * .35 + fb(p * .7) * .8);
-		vec3 cc = mix(mix(vec3(.5, .52, .6), vec3(.3, .23, .34), mood.x), mix(vec3(1.5, 1.28, 1.02), vec3(1.35, .74, .52), mood.x), clamp(.75 + (f - l) * 3.2, 0., 1.)); cc += vec3(1.4, .9, .5) * pow(m, 10.) * (1. - k); c = mix(c, cc, k * .82); }
+	if (d.y > .015) { vec2 p = d.xz / (d.y + .3) * 1.7 + time * .004; float f = fb(p * 1.3 + fb(p * .7) * .8), k = smoothstep(.47, .9, f) * smoothstep(.015, .3, d.y), l = fb(p * 1.3 + sun.xz * .35 + fb(p * .7) * .8);
+		vec3 cc = mix(mix(vec3(.62, .64, .7), vec3(.36, .3, .36), mood.x), mix(vec3(1.3, 1.18, 1.02), vec3(1.35, .78, .52), mood.x), clamp(.75 + (f - l) * 3.2, 0., 1.)); cc += vec3(1.4, .9, .5) * pow(m, 10.) * (1. - k); c = mix(c, cc, k * .82); }
 	return d.y < 0. ? mix(c, vec3(.33, .3, .25), smoothstep(0., -.12, d.y)) : c;
 }
