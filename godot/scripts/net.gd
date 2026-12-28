@@ -1,6 +1,6 @@
 class_name Net
 extends RefCounted
-## Two players on one network. One opens a room: that computer runs the bots, the circle and who falls (the host).
+## Two players, on one network or from two homes. One opens a room: that computer runs the bots, the circle and who falls (the host).
 ## The other (the guest) walks, shoots and heals by itself, draws the bots from what the host sends and reports its hits.
 ## Loot is not shared: both see the same things lying around, and each takes its own copy. Cars and scooters are shared.
 ## A person has the same number on both computers: 0 to 97 bots, GUEST, HOST; -1 nobody.
@@ -10,8 +10,10 @@ const GUEST := Game.NB - 1
 const HOST := Game.NB
 const MODES := ["", "plane", "fall", "chute", "drop", "car", "zip"]
 const ASK := "RRNET?"
+## where the room server is (wss://...), see server/README.md. Empty: only on one network. RR_RELAY for tests
+const RELAY := ""
 var G: Game
-var peer: ENetMultiplayerPeer
+var peer = null                # ENetMultiplayerPeer on one network, Relay from home
 var server := false            # a room is open here
 var link := 0                  # the other computer, 0: nobody
 var on := false                # two play in the match that is running
@@ -38,6 +40,10 @@ static func neat(s: String) -> String:
 	for c in s.strip_edges(): if c.unicode_at(0) >= 32 and o.length() < 12: o += c
 	return o if o != "" else "שחקן"
 func sig() -> int: return hash([VERSION, G.W.nodes.size(), G.W.spots.size(), Guns.KINDS])
+static func relay() -> String: return OS.get_environment("RR_RELAY") if OS.has_environment("RR_RELAY") else RELAY
+## a room code: six digits, also with spaces or a dash
+static func is_code(s: String) -> String: var c := s.replace(" ", "").replace("-", ""); return c if c.length() == 6 and c.is_valid_int() and not c[0] in "+-" else ""
+func far() -> Relay: return peer as Relay if peer is Relay else null
 func note(s: String) -> void: say = s; rev += 1
 
 # ---------- rooms
@@ -53,13 +59,30 @@ func open_room() -> bool:
 	server = true; bell = PacketPeerUDP.new()
 	if bell.bind(port() + 1) != OK: bell = null
 	wire(); note("מחכים לחבר"); return true
+## a room for a friend in another home
+func open_far() -> bool:
+	leave()
+	if relay() == "": note("השרת לחיבור מהבית עוד לא הוגדר"); return false
+	var r := Relay.new()
+	if r.start(relay()) != OK: note("אין חיבור לשרת. יש אינטרנט?"); return false
+	peer = r; server = true; try_t = 12; wire(); note("פותחים חדר"); return true
 func join(address: String) -> bool:
+	if is_code(address): return join_far(is_code(address))
 	leave(); peer = ENetMultiplayerPeer.new()
 	if not address.is_valid_ip_address() or peer.create_client(address, port()) != OK: peer = null; note("הכתובת לא נכונה"); return false
 	try_t = 7; wire(); note("מתחברים"); return true
+func join_far(c: String) -> bool:
+	leave()
+	if relay() == "": note("השרת לחיבור מהבית עוד לא הוגדר"); return false
+	var r := Relay.new()
+	if r.start(relay(), c) != OK: note("אין חיבור לשרת. יש אינטרנט?"); return false
+	peer = r; try_t = 12; wire(); note("מתחברים לחדר"); return true
 func wire() -> void:
-	peer.peer_connected.connect(func(i: int): if peer.get_peer(i): peer.get_peer(i).set_timeout(32, 8000, 15000); if not server: put(i, "hello", [sig(), Config.name]))
+	peer.peer_connected.connect(func(i: int): met.call_deferred(i))
 	peer.peer_disconnected.connect(func(i: int): if i == link or not server: lost.call_deferred())
+func met(i: int) -> void:
+	if peer is ENetMultiplayerPeer and peer.get_peer(i): peer.get_peer(i).set_timeout(32, 8000, 15000)
+	if peer and not server: put(i, "hello", [sig(), Config.name])
 func leave() -> void:
 	if peer: peer.close()
 	peer = null; server = false; link = 0; try_t = 0; other = ""; say = ""; over(); rev += 1
@@ -108,11 +131,20 @@ func poll(dt: float) -> void:
 			bell.set_dest_address(bell.get_packet_ip(), bell.get_packet_port()); bell.put_packet(var_to_bytes([ASK, sig(), room, Config.name, G.state in ["play", "pause", "lobby"]]))
 	if peer == null: return
 	peer.poll()
+	var F := far()
+	if F:
+		if server and F.code != "" and try_t > 0: try_t = 0; note("החדר פתוח. מחכים לחבר")
+		if F.state == MultiplayerPeer.CONNECTION_DISCONNECTED:
+			var open := F.code != "" and server; var was := link != 0; var w := F.why; var tried := try_t > 0
+			if server: if was: lost()
+			if server or not was: leave(); note({Relay.NO_ROOM: "אין חדר פתוח עם הקוד הזה", Relay.FULL: "כבר יש שניים בחדר הזה"}.get(w, "החיבור לשרת נותק. צריך לפתוח חדר חדש" if open else "אין חיבור לשרת. יש אינטרנט?" if tried else "החיבור נותק"))
+			return
 	if try_t > 0 and link == 0:
 		try_t -= dt
+		if F and try_t <= 0: leave(); note("השרת לא עונה. כדאי לנסות שוב"); return
 		if try_t <= 0 or peer.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED: leave(); note("לא נמצא משחק בכתובת הזאת"); return
 	while peer and peer.get_available_packet_count() > 0:
-		var from := peer.get_packet_peer(); var b := peer.get_packet()
+		var from: int = peer.get_packet_peer(); var b: PackedByteArray = peer.get_packet()
 		if b.size() < 2: continue
 		if b[0] == 1: if guest: read(b); continue
 		var m = bytes_to_var(b.slice(1))

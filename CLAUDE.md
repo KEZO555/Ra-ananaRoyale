@@ -51,6 +51,12 @@ The user decided to move everything to Godot and keep it on GitHub, to work from
   - Not checked: two real computers, Wi-Fi delay, macOS and Windows asking for permission, the frame rate of the host.
   - Next steps presented to the user: joining from home with a room code (relay server or Steam, costs to be agreed), builds for Mac and Windows.
   - GDScript trap, again: `if a: x; if b: y` followed by a line with `elif` or `else`: that line belongs to the inner `if`.
+- Playing from two homes (2026-12-28): the user chose Cloudflare (free plan) and approved Godot's export templates in the cloud (1.35 GB).
+  - `server/` (see its README): `worker.js` joins two computers with a six-digit code. NOT on Cloudflare yet: the user opens the account; then `RELAY` in `net.gd` gets the address (empty = the game says that the server is not set up).
+  - `relay.gd` (class Relay) stands in for ENetMultiplayerPeer in `Net.peer` (untyped): one WebSocket, at most 30 messages a second, drops old places on a slow line, measures the delay. Menu: "פתיחת חדר עם קוד", "קוד חדר".
+  - Tests with `RR_RELAY` (server/README.md) and `norelay` (RR_KILL = process of a server to kill). All pass with 45-70 ms each way. Not checked: the real Cloudflare, two real homes, how many matches a day the free plan holds.
+  - A number with a space inside comes out with its halves exchanged on this right-to-left screen ("433 122" for 122433): write codes without a space.
+  - Builds: presets Windows and Mac (universal, signed only ad hoc, so macOS and Windows warn at the first start) in `export_presets.cfg`; `godot --headless --path godot --export-release Mac export/mac/RaananaRoyale.zip` (184 MB, 30 s). Both packs start in the cloud without errors; not started on a real Mac or Windows. Build again after `RELAY` is set, then send to friends (itch.io was suggested; the user uploads).
 - Not in Godot: the photographed street (splat). Not checked: the halls and stairs on a real graphics card (light, frame rate). Also not checked: a match played by hand, sounds by ear, a Mac, mouse clicks on the menu (keys only).
 - GDScript trap: in a one-line `if a: x; if b: y; z` the `z` belongs to the inner `if`.
 - The repository leaves out (see .gitignore) source-assets, unreal projects, backups, `data/mapillary-city.json`, training results, the Godot program and `.env.local`; they exist only on the Windows computer.

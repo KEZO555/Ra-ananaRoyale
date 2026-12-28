@@ -136,12 +136,13 @@ func pages(p: String) -> Array:
 		"main": return [["התחלת משחק", func(_d): G.lobby()], ["משחק עם חבר", func(_d): open("room" if G.net.peer else "net"), G.net.other], ["משחקים", func(d): Config.squad = posmod(Config.squad + d, 4); Config.save(); G.stage.team(); open("main", cur), Config.TEAM[Config.squad], true], ["שעה ומזג אוויר", func(d): var k := Weather.NAMES.keys(); Config.sky = k[posmod(k.find(Config.sky) + d, k.size())]; Config.save(); mood(); open("main", cur), Weather.NAMES[Config.sky], true], ["דרגה וצבעי נשק", func(_d): open("prof"), Profile.RANKS[Profile.rank()]], ["סיור ברעננה", func(_d): open("tour"), "בלי יריבים"], ["הגדרות", func(_d): open("set")], ["מקשים", func(_d): open("keys")], ["קרדיטים", func(_d): open("cred")], ["יציאה", func(_d): G.get_tree().quit()]]
 		"pause": return [["המשך", func(_d): G.resume()]] + ([["מעבר למקום אחר", func(_d): open("tour")]] if G.tour else []) + [["הגדרות", func(_d): open("set")], ["מקשים", func(_d): open("keys")], ["יציאה לתפריט", func(_d): G.quit_match()]]
 		"net":
-			var o := [["חזרה", back], ["השם שלך", func(_d): write("name")], ["פתיחת משחק", func(_d): Config.save(); open("room" if G.net.open_room() else "net", 0), "החבר מצטרף אליך"]]
+			var o := [["חזרה", back], ["השם שלך", func(_d): write("name")], ["פתיחת חדר עם קוד", func(_d): Config.save(); open("room" if G.net.open_far() else "net", 0), "חבר מבית אחר"], ["פתיחת משחק ברשת הזאת", func(_d): Config.save(); open("room" if G.net.open_room() else "net", 0), "אותו Wi-Fi"]]
 			for k in G.net.found: var f: Array = G.net.found[k]; o.append(["הצטרפות אל %s" % f[0], func(_d): enter(f[1]), "" if f[4] else "גרסה אחרת"])
-			o.append_array([["לפי כתובת", func(_d): write("addr")], ["התחברות לכתובת", func(_d): enter(Config.addr)]]); return o
+			o.append_array([["קוד חדר", func(_d): write("addr")], ["הצטרפות עם הקוד", func(_d): enter(Config.addr)]]); return o
 		"room":
 			var N := G.net; var o := []
 			if N.server: o = [["להתחיל לשחק" if N.link else "מחכים לחבר", func(_d): if N.link: G.lobby() else: G.sfx.play("no"), "רווח" if N.link else ""], ["משחקים", func(d): Config.squad = posmod(maxi(1, Config.squad) - 1 + d, 3) + 1; Config.save(); G.stage.team(); open("room", cur), Config.TEAM[maxi(1, Config.squad)], true], ["שעה ומזג אוויר", func(d): var k := Weather.NAMES.keys(); Config.sky = k[posmod(k.find(Config.sky) + d, k.size())]; Config.save(); mood(); open("room", cur), Weather.NAMES[Config.sky], true]]
+			if N.server and N.far() and not N.link and N.far().code != "": o.append(["העתקת הקוד", func(_d): DisplayServer.clipboard_set(N.far().code); G.sfx.play("pick"); o_copied(), ""])
 			o.append_array([["התפריט הראשי", func(_d): open("main"), "החדר נשאר פתוח" if N.server else "נשארים מחוברים"], ["סגירת המשחק" if N.server else "ניתוק", func(_d): N.leave(); open("net")]]); return o
 		"prof":
 			var o := [["חזרה", back]]
@@ -160,6 +161,7 @@ func pages(p: String) -> Array:
 			if G.net.on and G.net.guest: return [["מחכים לסיבוב נוסף אצל %s" % G.net.other, func(_d): G.sfx.play("no")], ["לתפריט הראשי", func(_d): G.quit_match()]]
 			return [["משחק נוסף", func(_d): G.lobby(), "רווח"], ["לתפריט הראשי", func(_d): G.quit_match()]]
 	return [["חזרה", back]]
+func o_copied() -> void: btns[cur].note = "הועתק"; btns[cur].queue_redraw()
 func enter(a: String) -> void:
 	Config.save(); G.net.join(a.strip_edges()); open("room" if G.net.peer else "net")
 
@@ -178,7 +180,7 @@ func typed(c: int) -> bool:
 	else: return false
 	return true
 func field(b: Row, k: String) -> void:
-	var e := LineEdit.new(); e.name = k; e.text = Config.name if k == "name" else Config.addr; e.placeholder_text = "כתבו שם" if k == "name" else "192.168.1.20"; e.max_length = 12 if k == "name" else 15; e.position = Vector2(W0 - 228, 5); e.size = Vector2(230, 36); e.focus_mode = Control.FOCUS_CLICK; e.alignment = HORIZONTAL_ALIGNMENT_CENTER; e.context_menu_enabled = false
+	var e := LineEdit.new(); e.name = k; e.text = Config.name if k == "name" else Config.addr; e.placeholder_text = "כתבו שם" if k == "name" else "482913"; e.max_length = 12 if k == "name" else 15; e.position = Vector2(W0 - 228, 5); e.size = Vector2(230, 36); e.focus_mode = Control.FOCUS_CLICK; e.alignment = HORIZONTAL_ALIGNMENT_CENTER; e.context_menu_enabled = false
 	e.add_theme_font_override("font", UI.semi); e.add_theme_font_size_override("font_size", 19); e.add_theme_color_override("font_color", UI.PAPER); e.add_theme_color_override("font_placeholder_color", Color(UI.DIM, .6)); e.add_theme_color_override("caret_color", UI.GOLD)
 	for q in [["normal", .25, 1], ["focus", 1.0, 2]]: var s := StyleBoxFlat.new(); s.bg_color = Color(UI.INK, .7); s.border_color = Color(UI.GOLD, q[1]); s.border_width_bottom = q[2]; e.add_theme_stylebox_override(q[0], s)
 	e.text_changed.connect(func(v: String): if k == "name": Config.name = v.strip_edges() else: Config.addr = v.strip_edges()); e.focus_entered.connect(func(): edit = e); b.add_child(e)
@@ -187,11 +189,15 @@ func net_draw(c: Panel_, t: float) -> void:
 	var N := G.net; var x := c.size.x; var ok := N.link != 0; var col := UI.GREEN if ok else UI.GOLD; var s := N.say
 	if page == "net" and s == "": s = "מחפשים משחקים פתוחים ברשת" if N.found.is_empty() else "נמצא משחק ברשת"
 	c.draw_circle(Vector2(x - 8, 14), 5 + (0.0 if ok else sin(t * 4) * 1.5), col, true, -1, true); UI.txt(c, Vector2(x - 26, 21), s, 21, UI.PAPER, 1, UI.bold)
-	if page == "net": UI.txt(c, Vector2(x, 52), "שני המחשבים צריכים להיות באותה רשת Wi-Fi", 16, UI.DIM, 1, UI.semi)
+	if page == "net": UI.txt(c, Vector2(x, 52), "מהבית: חדר עם קוד. באותו Wi-Fi: המשחק מופיע כאן לבד", 16, UI.DIM, 1, UI.semi)
+	elif N.server and not ok and N.far():
+		UI.txt(c, Vector2(x, 52), "הקוד לחבר: משחק עם חבר, קוד חדר", 16, UI.DIM, 1, UI.semi)
+		if N.far().code != "": UI.txt(c, Vector2(x, 89), N.far().code, 38, UI.GOLD, 1, UI.head)
 	elif N.server and not ok:
 		var a := N.addresses(); UI.txt(c, Vector2(x, 52), "אצל החבר: משחק עם חבר, ולבחור את המשחק שלך", 16, UI.DIM, 1, UI.semi)
 		if a: UI.txt(c, Vector2(x, 80), "לא מופיע? הכתובת כאן:", 16, UI.DIM, 1, UI.semi); UI.txt(c, Vector2(x - 176, 81), a[0], 20, UI.GOLD, 1, UI.head)
 	elif ok: UI.txt(c, Vector2(x, 52), "באותו צוות. המארח מתחיל" if N.server else "אפשר לחכות גם בתפריט הראשי", 16, UI.DIM, 1, UI.semi)
+	if ok and N.far() and N.far().delay > 0: UI.txt(c, Vector2(x, 80), "עיכוב: %d אלפיות שנייה" % roundi(N.far().delay), 16, UI.DIM, 1, UI.semi)
 
 func saved() -> void: Config.save(); open("set", cur)
 ## the street behind the menu has the hour that was chosen
@@ -215,7 +221,7 @@ func open(p: String, k := 0) -> void:
 		var it: Array = items[i]; var b := Row.new(it[0], it[2] if it.size() > 2 else ""); b.adj = it.size() > 3; b.big = i == 0 and (p in ["main", "pause", "end"] or (p == "room" and G.net.server)); b.born = 9.0 if same else -.025 * mini(i, 12)
 		if b.big: b.custom_minimum_size.y = 62
 		if p == "prof" and i: var s: Array = Profile.SKINS[i - 1]; b.col = Color(s[2].linear_to_srgb(), 1); b.closed = not Profile.opened(i - 1)
-		if p == "net" and it[0] in ["השם שלך", "לפי כתובת"]: field(b, "name" if it[0] == "השם שלך" else "addr")
+		if p == "net" and it[0] in ["השם שלך", "קוד חדר"]: field(b, "name" if it[0] == "השם שלך" else "addr")
 		lines.add_child(b); btns.append(b); b.mouse_entered.connect(func(): if cur != i: G.sfx.play("tick", -16); pick(i)); b.pressed.connect(func(): cur = i; it[1].call(-1 if b.adj and b.get_local_mouse_position().x < 60 else 1))
 	pick(mini(k, items.size() - 1)); 
 	if same: btns[cur].a = 1
