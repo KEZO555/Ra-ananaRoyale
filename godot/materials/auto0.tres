@@ -1,0 +1,12 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/car.gdshader" id="1_taavu"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_taavu")
+shader_parameter/ends = Vector4(-2.225, 2.225, 0.93, 0.8)
+shader_parameter/doors = Vector4(-0.82, 0.18, 1.06, 1.28)
+shader_parameter/screen = Vector4(-1.02, -0.28, 0.95, 1.62)
+shader_parameter/wheels = Vector4(-1.39, 1.29, 0.38, 0.325)
+shader_parameter/suv = 0.0

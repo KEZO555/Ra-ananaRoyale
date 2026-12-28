@@ -1,0 +1,15 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/tex/palm_Diffuse.webp" id="1_eli5h"]
+[ext_resource type="Texture2D" path="res://assets/tex/palm_arm.webp" id="2_ly4xe"]
+[ext_resource type="Texture2D" path="res://assets/tex/palm_nor_gl.webp" id="3_ok0fc"]
+
+[resource]
+albedo_color = Color(0.86, 0.76, 0.66, 1)
+albedo_texture = ExtResource("1_eli5h")
+metallic_texture = ExtResource("2_ly4xe")
+metallic_texture_channel = 2
+roughness_texture = ExtResource("2_ly4xe")
+roughness_texture_channel = 1
+normal_enabled = true
+normal_texture = ExtResource("3_ok0fc")

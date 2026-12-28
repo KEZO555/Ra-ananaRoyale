@@ -1,0 +1,15 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/tex/bark_Diffuse.webp" id="1_61kof"]
+[ext_resource type="Texture2D" path="res://assets/tex/bark_arm.webp" id="2_jccqf"]
+[ext_resource type="Texture2D" path="res://assets/tex/bark_nor_gl.webp" id="3_d62ah"]
+
+[resource]
+albedo_color = Color(1, 0.96, 0.9, 1)
+albedo_texture = ExtResource("1_61kof")
+metallic_texture = ExtResource("2_jccqf")
+metallic_texture_channel = 2
+roughness_texture = ExtResource("2_jccqf")
+roughness_texture_channel = 1
+normal_enabled = true
+normal_texture = ExtResource("3_d62ah")

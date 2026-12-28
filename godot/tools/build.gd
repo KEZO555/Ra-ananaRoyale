@@ -99,6 +99,7 @@ func groups(f: Dictionary, pre: String) -> Array:
 
 func models() -> void:
 	for n in DirAccess.get_files_at("res://bake/models"):
+		if n.get_basename().trim_suffix("_low") in ["t0", "t1", "t2", "t3", "t4", "t5", "hedge", "car0", "car1", "car2"]: continue      # made by tools/plants.gd and tools/autos.gd
 		var f := read("models/" + n); var m := ArrayMesh.new(); var i := 0
 		for k: String in groups(f, "m/"):
 			var name := k.get_slice(":", 1)

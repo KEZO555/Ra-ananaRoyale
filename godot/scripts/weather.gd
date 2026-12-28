@@ -65,7 +65,9 @@ func gather() -> void:
 			var l: PackedVector3Array = b.get_or_add("l_" + k, PackedVector3Array())      # read once: near models are moved out of these lists
 			if l.is_empty():
 				if k == "plamp":
-					for e in b.items: if e[0] == k: l.append(e[3] * HEAD[k])
+					if b.near.has(k):
+						var a: PackedFloat32Array = b.near[k].a
+						for i in range(0, a.size(), 16): l.append(Transform3D(Vector3(a[i], a[i + 4], a[i + 8]), Vector3(a[i + 1], a[i + 5], a[i + 9]), Vector3(a[i + 2], a[i + 6], a[i + 10]), Vector3(a[i + 3], a[i + 7], a[i + 11])) * HEAD[k])
 				else:
 					for i in c.multimesh.instance_count: l.append(c.multimesh.get_instance_transform(i) * HEAD[k])
 				b["l_" + k] = l

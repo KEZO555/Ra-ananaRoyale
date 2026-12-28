@@ -4,7 +4,7 @@ extends Node3D
 const CELL := 180.0
 const REACH := {"low": 60.0, "med": 110.0, "high": 240.0}
 const VIEW := {"low": [1500.0, 600.0], "med": [2600.0, 1100.0], "high": [6000.0, 2400.0]}   # how far houses and trees are drawn
-const LOD := ["car0", "car1", "car2", "ccar", "barrier", "plamp", "bench", "shrub"]
+const LOD := ["car0", "car1", "car2", "ccar", "barrier", "plamp", "bench", "shrub", "t0", "t1", "t2", "t3", "t4", "t5", "hedge"]      # the trees' full models are called <name>_hi
 
 var D: Dictionary
 var ph: Phys
@@ -33,6 +33,7 @@ var grass := Grass.new()
 var halls := Halls.new()
 var cut := {}             # blocks with doorways
 var full := {}            # full models of what stands near the camera
+var stand := {}           # data/near.res: block -> kind -> where they stand
 var near_at := Vector3(1e9, 0, 0)
 var env: Environment
 var sun: DirectionalLight3D
@@ -59,8 +60,9 @@ func build(quality: String) -> void:
 	progress.emit("מחבר את הרחובות", 0.7); await get_tree().process_frame
 	net(); Dress.setup(self); await get_tree().process_frame
 	add_child(grass); grass.setup(self)
+	if ResourceLoader.exists("res://data/near.res"): stand = load("res://data/near.res").get_meta("near")
 	for k in LOD:
-		var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.use_custom_data = true; m.mesh = load("res://models/%s.res" % k); m.instance_count = 64; m.visible_instance_count = 0
+		var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.use_custom_data = true; var hi := "res://models/%s_hi.res" % k; m.mesh = load(hi if ResourceLoader.exists(hi) else "res://models/%s.res" % k); m.instance_count = 64; m.visible_instance_count = 0
 		var e := MultiMeshInstance3D.new(); e.multimesh = m; e.custom_aabb = AABB(Vector3(-5000, -100, -5000), Vector3(10000, 300, 10000)); add_child(e); whiten(e); m = e.multimesh; full[k] = {"m": m, "on": {}, "node": e}
 
 # ---------- light
@@ -233,15 +235,16 @@ func _exit_tree() -> void:
 	for e in making.values(): WorkerThreadPool.wait_for_task_completion(e.task); e.n.free()
 
 func place(k: int, n: Node3D, doors: Resource) -> void:
-	var b := {"n": n, "items": []}; b.solid = ph.add_list(n.get_meta("solid", PackedFloat32Array())); add_child(n); blocks[k] = b
+	var b := {"n": n, "near": {}}; b.solid = ph.add_list(n.get_meta("solid", PackedFloat32Array())); add_child(n); blocks[k] = b
 	if doors:
 		var w: Dictionary = doors.get_meta("walls"); b.halls = doors.get_meta("halls"); halls.dress(n, b.halls, clear(n))
 		for m in w: n.get_node(m).mesh = w[m]
 	whiten(n)
 	for c in n.get_children():
 		if c is MultiMeshInstance3D and c.name.trim_prefix("s_") in LOD:
-			var m: MultiMesh = c.multimesh; var kind := c.name.trim_prefix("s_")
-			for i in m.instance_count: b.items.append([kind, m, i, m.get_instance_transform(i), m.get_instance_custom_data(i)])
+			var m: MultiMesh = c.multimesh; var kind := c.name.trim_prefix("s_"); var a: PackedFloat32Array = stand.get(k, {}).get(kind, PackedFloat32Array())
+			if a.size() != m.instance_count * 16: a = m.buffer if not m.use_colors else white(m.buffer, true)      # data/near.res is missing or old
+			b.near[kind] = {"m": m, "a": a, "c": a.duplicate()}
 	for c in far.get(k, []): c.visible = false
 	near_at.x = 1e9; version += 1
 
@@ -255,6 +258,15 @@ static func mellow(n: Node3D) -> void:
 			if not (a is ShaderMaterial and a.shader.resource_path.ends_with("surface.gdshader")) or c.mesh.surface_get_format(i) & Mesh.ARRAY_FORMAT_TEX_UV2: continue
 			if not d.has(a): d[a] = a.duplicate(); d[a].set_shader_parameter("K", 1.0)
 			c.set_surface_override_material(i, d[a])
+
+## the numbers of a MultiMesh with a white colour put in, or taken out again
+static func white(a: PackedFloat32Array, out := false) -> PackedFloat32Array:
+	var b := PackedFloat32Array(); var w := PackedFloat32Array([1, 1, 1, 1]); var st := 20 if out else 16
+	for i in range(0, a.size(), st):
+		b.append_array(a.slice(i, i + 12))
+		if not out: b.append_array(w)
+		b.append_array(a.slice(i + st - 4, i + st))
+	return b
 
 ## Godot's simple renderer (OpenGL: old computers, and the cloud) reads rubbish as the colour of an instance that has only custom data: glowing trees, green lamps. White is written there
 static func whiten(n: Node) -> void:
@@ -284,26 +296,38 @@ func drop(k: int) -> void:
 	b.n.queue_free(); blocks.erase(k)
 	for c in far.get(k, []): c.visible = true
 	for f in full.values():
-		for e in f.on.keys(): if f.on[e] == k: f.on.erase(e)
+		for e in f.on.keys(): if e.x == k: f.on.erase(e)
 	near_at.x = 1e9; version += 1
 
 ## full models only near the camera
 func near_models(p: Vector3, high: bool) -> void:
 	if p.distance_to(near_at) < 4.0: return
-	near_at = p; var want := {}; var R := 26.0 if q == "low" else 45.0; var R2 := R * R
-	for k in LOD: want[k] = []
+	near_at = p; var R := 26.0 if q == "low" else 45.0; var R2 := R * R; var by := []
 	if not high:
-		for k in blocks:
-			if rect(k, p.x, p.z) > R: continue
-			for e in blocks[k].items:
-				var o: Vector3 = e[3].origin; var d := (o.x - p.x) * (o.x - p.x) + (o.z - p.z) * (o.z - p.z)
-				if d < R2: want[e[0]].append([d, k, e])
+		for k in blocks: if rect(k, p.x, p.z) <= R: by.append(k)
 	for kind in LOD:
-		var f: Dictionary = full[kind]; var l: Array = want[kind]; l.sort_custom(func(a, b): return a[0] < b[0]); l.resize(mini(l.size(), 64)); var on := {}
-		for w in l: on[w[2]] = w[1]
-		for e in f.on: if not on.has(e): e[1].set_instance_transform(e[2], e[3])
-		var i := 0
-		for e in on:
-			if not f.on.has(e): e[1].set_instance_transform(e[2], Transform3D(Basis.from_scale(Vector3.ONE * 1e-5), e[3].origin))
-			f.m.set_instance_transform(i, e[3]); f.m.set_instance_custom_data(i, e[4]); i += 1
-		f.m.visible_instance_count = i; f.on = on
+		var f: Dictionary = full[kind]; var l := []; var on := {}; var new := {}
+		for k in by:
+			if not blocks[k].near.has(kind): continue
+			var a: PackedFloat32Array = blocks[k].near[kind].a
+			for i in range(0, a.size(), 16):
+				var x := a[i + 3] - p.x; var z := a[i + 11] - p.z; var d := x * x + z * z
+				if d < R2: l.append([d, k, i])
+		if l.size() > 64: l.sort_custom(func(a, b): return a[0] < b[0]); l.resize(64)
+		for w in l: on[Vector2i(w[1], w[2])] = true
+		for e: Vector2i in f.on:
+			if on.has(e): continue
+			var h: Dictionary = blocks[e.x].near[kind]; var c: PackedFloat32Array = h.c; var a: PackedFloat32Array = h.a; new[e.x] = true
+			for i in 12: c[e.y + i] = a[e.y + i]
+			h.c = c
+		for e: Vector2i in on:
+			if f.on.has(e): continue
+			var h: Dictionary = blocks[e.x].near[kind]; var c: PackedFloat32Array = h.c; new[e.x] = true
+			for i in [0, 1, 2, 4, 5, 6, 8, 9, 10]: c[e.y + i] *= 1e-5
+			h.c = c
+		f.on = on
+		if new.is_empty() and f.m.visible_instance_count == on.size(): continue
+		for k in new: var h: Dictionary = blocks[k].near[kind]; h.m.buffer = white(h.c) if h.m.use_colors else h.c
+		var o := PackedFloat32Array()
+		for e: Vector2i in on: o.append_array(blocks[e.x].near[kind].a.slice(e.y, e.y + 16))
+		o.resize(64 * 16); f.m.buffer = white(o) if f.m.use_colors else o; f.m.visible_instance_count = on.size()

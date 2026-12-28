@@ -1,0 +1,12 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/foliage.gdshader" id="1_jj12f"]
+[ext_resource type="Texture2D" path="res://assets/pics/leaf_frond.webp" id="2_co171"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_jj12f")
+shader_parameter/map = ExtResource("2_co171")
+shader_parameter/tone = Vector3(0.86, 0.82, 0.9)
+shader_parameter/cut = 0.4
+shader_parameter/sway = 0.7

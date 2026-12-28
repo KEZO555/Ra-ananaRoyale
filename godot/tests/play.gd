@@ -325,7 +325,7 @@ func t_cars() -> void:
 	keys[KEY_W] = false; keys[KEY_SPACE] = true; await run(3); keys[KEY_SPACE] = false; ok("brakes", absf(P.ride.v) < .5)
 	# against walls from many sides
 	R_.seed = 4; var bad := 0
-	for i in 14: P.pos = W.nodes[W.within(420, 285, 150)[i * 7]]; P.ride.yaw = R_.randf() * TAU; P.ride.v = 0; keys[KEY_W] = true; keys[KEY_A] = i % 3 == 1; await run(3.0); if W.ph.in_house(P.pos.x, P.pos.z) or P.pos.y < Ter.H(P.pos.x, P.pos.z) - .4: bad += 1
+	for i in 14: P.hp = 100; P.ride.l.hp = Cars.HP; P.pos = W.nodes[W.within(420, 285, 150)[i * 7]]; P.ride.yaw = R_.randf() * TAU; P.ride.v = 0; keys[KEY_W] = true; keys[KEY_A] = i % 3 == 1; await run(3.0); if W.ph.in_house(P.pos.x, P.pos.z) or P.pos.y < Ter.H(P.pos.x, P.pos.z) - .4: bad += 1
 	keys[KEY_W] = false; keys[KEY_A] = false; ok("stays out of walls", bad == 0, bad); var hp0: float = P.ride.l.hp; P.hp = 100; P.armor = 0; damage(P, 40, bots[0]); ok("car takes the bullets", P.hp > 80 and P.ride.l.hp < hp0, "hp %.0f" % P.hp)
 	P.ride.v = 0; await run(.5); press(KEY_E); ok("gets out", P.ride.is_empty() and m.all(func(b): return b.mode == "")); await run(1); var c: Loot = null
 	for e in loot: if e.kind == "car" and e.pos.distance_to(P.pos) < 4: c = e
@@ -446,3 +446,11 @@ func t_stagepics() -> void:
 	RenderingServer.render_loop_enabled = false; print(W.D.stops.map(func(s): return [s.n, roundi(s.x), roundi(s.z)])); Config.squad = 3; menu.root.visible = false; weather.make("dusk")
 	for i in Stage.SPOTS.size(): stage.shot = ""; stage.place(i); stage.view("team"); W.stream(stage.at.x, stage.at.z); await snap("s%d" % i, .6)
 	ok("pictures", true)
+
+## how long the change to full models near the player takes (trees, cars, street furniture), over 60 steps along the streets
+func t_models() -> void:
+	RenderingServer.render_loop_enabled = false; await arena(); await place(110, 215); var worst := 0.0; var all := 0.0; var n := 0
+	for i in 60:
+		var t0 := Time.get_ticks_usec(); W.near_models(Vector3(110 + sin(i * .2) * 60, 0, 215 + cos(i * .3) * 40), false); var ms := (Time.get_ticks_usec() - t0) / 1000.0; all += ms; worst = maxf(worst, ms)
+	for k in W.full: n += W.full[k].m.visible_instance_count
+	print("dress  near models mean ms ", all / 60, " worst ", worst, " shown ", n); ok("models near the player", n > 0 and all / 60 < 8)
