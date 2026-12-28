@@ -33,9 +33,16 @@ void fragment() {
 	vec2 u = vec2(UV.x, 1. - UV.y) * rep, dx = dFdx(u), dy = dFdy(u), w = u;
 	if (mirrored) w = 1. - abs(mod(u, 2.) - 1.);
 	w.y = 1. - w.y; dx.y = -dx.y; dy.y = -dy.y;
-	vec3 c = textureGrad(map, w, dx, dy).rgb * vc * vc * K * tone;
-	vec3 r = textureGrad(orm, w, dx, dy).rgb;
+	vec3 tx = textureGrad(map, w, dx, dy).rgb, r = textureGrad(orm, w, dx, dy).rgb;
 	vec2 nn = has_n ? textureGrad(nmap, w, dx, dy).xy * 2. - 1. : vec2(0.);
+	if (layer == 3.) {      // asphalt: the picture laid twice in different directions, so that its cracks do not repeat; mended squares, worn wheel tracks
+		vec2 u2 = mat2(vec2(.79, .61), vec2(-.61, .79)) * u * .43 + .37; vec3 far_ = textureLod(map, w, 9.).rgb, t2 = texture(map, u2).rgb; float k = smoothstep(.35, .65, n2(wp.xz * .06) * .7 + n2(wp.xz * .31) * .3);
+		tx = mix(far_, mix(tx, t2, k), .62); vec2 q = wp.xz + n2(wp.xz * .5) * .25, cl = floor(q / 6.5); float h = h2(cl); vec2 f = abs(fract(q / 6.5) - vec2(.3 + .4 * h2(cl + 5.), .5)) - vec2(.08 + .14 * h2(cl + 7.), .1 + .22 * h2(cl + 3.));
+		float mend = step(h, .16) * smoothstep(.006, -.006, max(f.x, f.y)); tx = mix(vec3(dot(tx, vec3(.33))), tx, .4) * mix(.6, .74, n2(wp.xz * .035)); tx *= mix(1., .7, mend); r.g = mix(r.g, .8, mend); }
+	else if (layer == 1.) {      // pavements: another stone from street to street
+		float l = dot(tx, vec3(.3, .59, .11)), z = n2(wp.xz * .007 + 31.); vec3 g = mix(vec3(1.06, 1., .92), vec3(1.14, .97, .84), smoothstep(.3, .7, z)); tx = mix(l * g, tx * .94, mix(.12, .5, smoothstep(.5, .8, z))); tx *= mix(.86, 1.04, h2(floor(wp.xz * 1.6))); tx *= .82; }
+	vec3 c = tx * vc * vc * K * tone;
+	if (grime == 1) c = calm(c);
 	if (grime == 1) { float a = wp.x + wp.z, g = n2(vec2(a * .23, wp.y * .11)) * .75 + n2(vec2(a * 1.1, wp.y * .35)) * .25; c *= mix(.88, 1.05, g); c *= mix(vec3(.66, .63, .58), vec3(1.), smoothstep(-.1, 1.5 + g, gy)); }
 	if (grime == 2) { float g = n2(wp.xz * .09) * .6 + n2(wp.xz * .5) * .4; c *= mix(.78, 1.14, g); }
 	if (detail) {

@@ -9,7 +9,7 @@ void vertex() {
 	VERTEX += vec3(sin(TIME * 1.3 + ph + VERTEX.y), sin(TIME * 2.1 + VERTEX.x * 2. + ph) * .4, cos(TIME * 1.1 + ph + VERTEX.x)) * .018 * VERTEX.y;
 }
 void fragment() {
-	vec4 t = texture(map, UV); ALBEDO = mix(vec3(dot(t.rgb, vec3(.3, .6, .1))), t.rgb, .78) * vc * vec3(1.12, 1., .9); ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = cut; ROUGHNESS = .85; SPECULAR = .2;
+	vec4 t = texture(map, UV); ALBEDO = mix(vec3(dot(t.rgb, vec3(.3, .6, .1))), t.rgb, .7) * vc * vec3(1.02, .93, .86); ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = cut; ROUGHNESS = .85; SPECULAR = .2;
 	if (!FRONT_FACING) NORMAL = -NORMAL;
-	BACKLIGHT = ALBEDO * vec3(.55, .6, .25);
+	BACKLIGHT = ALBEDO * vec3(.34, .42, .2);
 }

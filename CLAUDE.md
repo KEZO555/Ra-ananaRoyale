@@ -31,6 +31,11 @@ The user decided to move everything to Godot and keep it on GitHub, to work from
   - "+$200" in a Hebrew line comes out reversed: write "$200".
   - Picture tests: `menupics`, `endpics`, `hudpics`, `fxpics`, `stagepics`, `skypics`. The gear test "hurt bot hides and bandages" fails about once in 16 runs, also before this change.
   - Not checked: the look and the frame rate on a real graphics card (the cloud has no ambient occlusion and no blur behind the team), a Mac, mouse clicks on the new menu.
+- The city improved (2026-12-28), no downloads.
+  - `city/landmarks.scn`: all hand-made buildings on Ahuza and the roundabouts stood at three times the height of the hill (floating or sunk). `Builder.geo(H)` in `src/kit.js` changed its own points at every call; fixed there, and the scene was lowered in place (not baked again). Test pictures: `landpics`.
+  - `dress.gd` (class Dress), called by `World.make` in the worker thread (about 7 ms a block): windows, pipes, cupboards and storey lines on walls the bake left blank (keeps clear of doors, name boards and neighbouring houses); crossing signs, and traffic lights where three wide crossings meet. Not solid. Pictures and time: `dresspics`.
+  - Look, only in shaders: road and pavement by `layer` in surface.gdshader (3 and 1), `calm` in core.gdshaderinc holds back the orange of the walls (copy in far_house.gdshader), greener grass, clouds on a curved layer (`lay` in skycore). `models/t3.res` (cypress) was straightened in place: `build.gd models` would bring the old one back.
+  - `citypics` films 12 places all over the city (RR_FROM=0 and 1 for the two halves). All of it judged only in the cloud, not on a real graphics card.
 - Not in Godot: the photographed street (splat). Not checked: the halls and stairs on a real graphics card (light, frame rate). Also not checked: a match played by hand, sounds by ear, a Mac, mouse clicks on the menu (keys only).
 - GDScript trap: in a one-line `if a: x; if b: y; z` the `z` belongs to the inner `if`.
 - The repository leaves out (see .gitignore) source-assets, unreal projects, backups, `data/mapillary-city.json`, training results, the Godot program and `.env.local`; they exist only on the Windows computer.

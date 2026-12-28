@@ -1,7 +1,7 @@
 class_name Grass
 extends Node3D
 ## Blades of grass around the camera; see shaders/grass.gdshader. A small picture of the roads and houses nearby keeps them off the pavement.
-const CONF := {"med": [36.0, 8.0], "high": [64.0, 13.0]}   # width of the square, tufts per square metre
+const CONF := {"med": [36.0, 11.0], "high": [64.0, 20.0]}   # width of the square, tufts per square metre
 var W: World
 var mat: ShaderMaterial
 var view: SubViewport

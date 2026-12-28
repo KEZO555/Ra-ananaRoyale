@@ -24,7 +24,7 @@ void vertex() {
 	float a = r * 6.28; vec3 v = VERTEX * vec3(.6 + e * 1.6, e * 1.35, .6 + e * 1.6) * ok; v.xz = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * v.xz;
 	float w = sin(TIME * 1.7 + g.x * .35 + g.y * .22) + .5 * sin(TIME * 3.9 + g.x * 1.3); v.xz += w * .09 * VERTEX.y * VERTEX.y * e * 4. * ok;
 	vec3 p = vec3(g.x, hill(g) - .015, g.y) + v; float dry = clamp(.75 - clamp((mk - .55) / .4, 0., 1.) * .55 + (r - .5) * .5, 0., 1.);
-	col = vec3(.12 + .16 * dry, .17 + .07 * dry, .035 + .035 * dry) * (.45 + .6 * VERTEX.y);
+	col = vec3(.13 + .145 * dry, .185 + .05 * dry, .05 + .035 * dry) * (.62 + .75 * VERTEX.y);
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(p, 1.)).xyz; NORMAL = vec3(0., 1., 0.);
 }
 void fragment() { ALBEDO = col; ROUGHNESS = .9; SPECULAR = .1; NORMAL = normalize((VIEW_MATRIX * vec4(0., 1., 0., 0.)).xyz); BACKLIGHT = col * .4; }

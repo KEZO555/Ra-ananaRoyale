@@ -9,6 +9,8 @@ void box_uv(vec3 v, vec3 n, vec4 b, inout vec2 uv) {
 	uv = abs(n.y) > .5 ? q.xz : abs(n.z) > .5 ? q.xy : q.zy;
 	uv.y = 1. - uv.y;
 }
+// plaster in the sun of Raanana is cream and grey: the strong oranges of the palette are held back
+vec3 calm(vec3 c) { float l = dot(c, vec3(.3, .59, .11)), m = max(c.r, max(c.g, c.b)), s = m > 0. ? (m - min(c.r, min(c.g, c.b))) / m : 0.; return mix(c, l * vec3(1.05, 1., .92), smoothstep(.12, .7, s) * .56); }
 // a normal map without stored tangents; uv with v upwards
 vec3 bump(vec3 N, vec3 p, vec2 uv, vec2 xy) {
 	vec3 q0 = dFdx(p), q1 = dFdy(p); vec2 s0 = dFdx(uv), s1 = dFdy(uv);

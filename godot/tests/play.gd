@@ -410,6 +410,37 @@ func t_fxpics() -> void:
 	RenderingServer.render_loop_enabled = false; await arena(); var d := open_dir(); P.yaw = atan2(-d.x, -d.z); P.pitch = -.03; P.slots[0] = Guns.make("rifle"); P.cur = 0; vm.arm(P.slot()); Profile.d.skin = 0; await run(1.2); M.l = true; await run(.32); await snap("f_shot", .02); await snap("f_shot2", .09); M.l = false
 	fx.boom(P.pos + d * 14); await snap("f_boom1", .04); await snap("f_boom2", .15); await snap("f_boom3", .7); ok("pictures", true)
 
+## streets all over the city from eye height, the screen hidden: how does it look? RR_FROM=0..1 takes half of them
+const PLACES := [[Vector2(420, 285), 0], [Vector2(80, 215), 0], [Vector2(-700, -250), 0], [Vector2(-1500, 100), 0], [Vector2(1000, -300), 0], [Vector2(-200, -900), 0], [Vector2(700, 800), 0], [Vector2(-1000, 700), 0], [Vector2(1300, -1500), 0], [Vector2(300, -100), 0], [Vector2(-2300, -600), 0], [Vector2(0, 0), 0]]
+func t_citypics() -> void:
+	RenderingServer.render_loop_enabled = false; await arena(); vm.scale = Vector3.ONE * .001; hud.root.visible = false; var k := int(OS.get_environment("RR_FROM"))
+	for i in range(k * 6, k * 6 + 6):
+		var c: Vector2 = PLACES[i][0]; var n := W.nearest(c.x, c.y); await place(W.nodes[n].x, W.nodes[n].z); var o: Vector3 = W.nodes[W.links[n]] - W.nodes[n]; P.yaw = atan2(-o.x, -o.z) + .3; P.pitch = .03; await frames(30); hud.root.visible = false; print("at ", i, " ", P.pos, " ", W.street(P.pos.x, P.pos.z)); await snap("c%d" % i, .2)
+	ok("pictures", true)
+
+## the hand-made buildings on Ahuza
+func t_landpics() -> void:
+	RenderingServer.render_loop_enabled = false; await arena(); vm.scale = Vector3.ONE * .001; var l := [[Vector2(400, 284), Vector2(372, 305)], [Vector2(330, 262), Vector2(300, 228)], [Vector2(310, 262), Vector2(292, 285)], [Vector2(520, 312), Vector2(480, 335)], [Vector2(560, 322), Vector2(590, 300)], [Vector2(-20, 190), Vector2(-60, 160)]]
+	for i in l.size():
+		var c: Vector2 = l[i][0]; await place(c.x, c.y); var d: Vector2 = l[i][1] - c; P.yaw = atan2(-d.x, -d.y); P.pitch = .16; await frames(30); hud.root.visible = false; await snap("l%d" % i, .2)
+	ok("pictures", true)
+
+## what scripts/dress.gd adds: a sign, a traffic light and a wall from close, the wall also at night; how long it takes
+func t_dresspics() -> void:
+	RenderingServer.render_loop_enabled = false; await arena(); vm.scale = Vector3.ONE * .001; await place(110, 215); var i := 0; var worst := 0.0; var all := 0.0; var near := P.pos
+	for b in W.blocks.values():
+		var c := Node3D.new(); for k in ["plain", "mark", "name0", "name1", "name2", "num"]: if b.n.has_node(k): c.add_child(b.n.get_node(k).duplicate())
+		var t0 := Time.get_ticks_usec(); Dress.make(c, []); var ms := (Time.get_ticks_usec() - t0) / 1000.0; worst = maxf(worst, ms); all += ms; c.free()
+	print("dress  blocks ", W.blocks.size(), " mean ms ", all / W.blocks.size(), " worst ", worst)
+	for k in ["d_sign", "d_light", "d_pane"]:
+		var best := Transform3D(Basis(), Vector3(1e6, 0, 0)); var n := 0
+		for b in W.blocks.values():
+			var e: MultiMeshInstance3D = b.n.get_node_or_null(k); if e == null: continue
+			n += e.multimesh.instance_count
+			for j in e.multimesh.instance_count: var q := e.multimesh.get_instance_transform(j); if q.origin.distance_to(near) < best.origin.distance_to(near) and q.origin.y - Ter.H(q.origin.x, q.origin.z) < 2.6: best = q
+		print("dress  ", k, " ", n, " nearest ", best.origin); var z := best.basis.z.normalized(); var x := best.basis.x.normalized(); P.pos = best.origin + z * 5.5 + x * 1.5; P.pos.y = Ter.H(P.pos.x, P.pos.z); var d := best.origin - P.pos; P.yaw = atan2(-d.x, -d.z); P.pitch = .1; await frames(12); hud.root.visible = false; await snap("d%d" % i, .2); i += 1
+	weather.make("night"); await frames(30); hud.root.visible = false; await snap("d3", .2); weather.make("rain"); await place(80, 215); await frames(30); hud.root.visible = false; await snap("d4", .2); ok("pictures", true)
+
 ## the places the menu could be filmed at
 func t_stagepics() -> void:
 	RenderingServer.render_loop_enabled = false; print(W.D.stops.map(func(s): return [s.n, roundi(s.x), roundi(s.z)])); Config.squad = 3; menu.root.visible = false; weather.make("dusk")

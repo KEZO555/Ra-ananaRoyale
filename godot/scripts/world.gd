@@ -57,7 +57,7 @@ func build(quality: String) -> void:
 		c.visibility_range_end = VIEW[q][1] if c.name.begins_with("tree") else VIEW[q][0]
 	var lm: Node3D = load("res://city/landmarks.scn").instantiate(); add_child(lm); whiten(lm); mellow(lm)
 	progress.emit("מחבר את הרחובות", 0.7); await get_tree().process_frame
-	net(); await get_tree().process_frame
+	net(); Dress.setup(self); await get_tree().process_frame
 	add_child(grass); grass.setup(self)
 	for k in LOD:
 		var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.use_custom_data = true; m.mesh = load("res://models/%s.res" % k); m.instance_count = 64; m.visible_instance_count = 0
@@ -208,13 +208,13 @@ func stream(x: float, z: float) -> int:
 		wanted.erase(k)
 		if s == ResourceLoader.THREAD_LOAD_LOADED:
 			var e := {scene = ResourceLoader.load_threaded_get(p), doors = ResourceLoader.load_threaded_get(p2) if cut.has(k) else null}
-			e.task = WorkerThreadPool.add_task(func(): make(e)); making[k] = e
+			e.ways = halls.ways(e.doors.get_meta("halls")) if e.doors else []; e.task = WorkerThreadPool.add_task(func(): make(e)); making[k] = e
 	return left
 
 ## "gone" of a hall file: number of the solid shape, where its triangles start, 1 for an old stair head
 ## the slow part, away from the main thread: the block's things, and its triangles without what stood where stairs come out
 static func make(e: Dictionary) -> void:
-	var n: Node3D = e.scene.instantiate(); e.n = n; e.scene = null
+	var n: Node3D = e.scene.instantiate(); e.n = n; e.scene = null; Dress.make(n, e.ways)
 	var g: PackedInt32Array = e.doors.get_meta("gone", PackedInt32Array()) if e.doors else PackedInt32Array()
 	if g.is_empty(): return
 	var l: PackedFloat32Array = n.get_meta("solid"); var l2 := PackedFloat32Array(); var gone := {}; var box := {}; var heat := {}; var i0 := 0; var k := 0; var from := 0

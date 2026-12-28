@@ -141,6 +141,11 @@ static func shape(o: PackedFloat32Array, p: PackedVector2Array, y0: float, y1: f
 	o.append_array([p.size(), y0, y1, kind])
 	for q in p: o.append(q.x); o.append(q.y)
 
+## where the doors of a block are, and half their width
+func ways(l: PackedFloat32Array) -> Array:
+	var o := []
+	for q in range(0, l.size(), N): var h: Hall = of.get(int(l[q])); if h: o.append([h.door(), h.h])
+	return o
 func around(x: float, z: float, r: float) -> Array:
 	var o := []
 	for i in range(floori((x - r) / G), floori((x + r) / G) + 1): for j in range(floori((z - r) / G), floori((z + r) / G) + 1): o.append_array(grid.get(Vector2i(i, j), []))
